@@ -144,12 +144,21 @@ public final class ConfigureSheet: NSObject {
             cell.yPlacement = .none
             cell.customPlacementConstraints = [label.centerYAnchor.constraint(equalTo: control.centerYAnchor)]
         }
+        // Headings span both columns, so their (changing) text never sizes the label column.
+        for r in 0..<grid.numberOfRows {
+            let row = grid.row(at: r)
+            guard row.numberOfCells > 0, row.cell(at: 0).contentView is Heading else { continue }
+            row.mergeCells(in: NSRange(location: 0, length: grid.numberOfColumns))
+            row.cell(at: 0).xPlacement = .leading
+        }
         return grid
     }
 
-    /// Section heading in the label column.
+    private final class Heading: NSTextField {}
+
+    /// Section heading, spanning the form's columns.
     private static func heading(_ text: String) -> NSTextField {
-        let l = NSTextField(labelWithString: text)
+        let l = Heading(labelWithString: text)
         l.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
         return l
     }
@@ -167,7 +176,7 @@ public final class ConfigureSheet: NSObject {
             page.addSubview(v)
         }
         NSLayoutConstraint.activate([
-            grid.topAnchor.constraint(equalTo: page.topAnchor, constant: 24),
+            grid.topAnchor.constraint(equalTo: page.topAnchor, constant: 14),
             grid.leadingAnchor.constraint(equalTo: page.leadingAnchor, constant: 20),
             grid.trailingAnchor.constraint(lessThanOrEqualTo: page.trailingAnchor, constant: -20),
             row.topAnchor.constraint(greaterThanOrEqualTo: grid.bottomAnchor, constant: 14),
@@ -311,11 +320,10 @@ public final class ConfigureSheet: NSObject {
             root.addSubview(v)
         }
         NSLayoutConstraint.activate([
-            // System Settings shows at most ~530 pt of the sheet's height and crops the rest from the top,
-            // so the tab bar straddles the tab box's border rather than sitting above it.
+            // System Settings shows at most ~530 pt of the sheet's height and crops the rest from the top.
             tabBar.topAnchor.constraint(equalTo: root.topAnchor, constant: 14),
             tabBar.centerXAnchor.constraint(equalTo: tabs.centerXAnchor),
-            tabs.topAnchor.constraint(equalTo: tabBar.centerYAnchor),
+            tabs.topAnchor.constraint(equalTo: tabBar.bottomAnchor, constant: 4),
             tabs.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 20),
             tabs.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -20),
             buttons.topAnchor.constraint(equalTo: tabs.bottomAnchor, constant: 16),
@@ -404,7 +412,7 @@ public final class ConfigureSheet: NSObject {
         let a = settings.adjust(for: adjustedTheme)
         intensity.doubleValue = log2(a.intensity)
         opacity.doubleValue = log2(a.opacity)
-        surfacesLabel.stringValue = "Surfaces in \(adjustedTheme):"
+        surfacesLabel.stringValue = "Surfaces in \(adjustedTheme)"
     }
 
     private func storeAdjust() {

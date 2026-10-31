@@ -26,7 +26,12 @@ public final class PolychoraView: NSView, MTKViewDelegate {
             renderer.theme = Theme.named(newValue.theme)
             renderer.coloring = newValue.coloring
             renderer.surfaces = newValue.surfaces
-            renderer.frameColors = newValue.frameColors
+            renderer.frameColored = newValue.frameColored
+            renderer.hues = Dictionary(uniqueKeysWithValues: PolytopeKind.allCases.map { ($0, newValue.hue(of: $0)) })
+            renderer.surfaceAdjust = newValue.adjust(for: renderer.theme.name)
+            renderer.disco = newValue.disco
+            renderer.detail = newValue.detail
+            if !isPreview { configureOutput(samples: newValue.msaa, hdr: newValue.hdr) }
             overlay.theme = renderer.theme
             overlay.layout = newValue.overlayLayout
             overlay.showInfo = newValue.showInfo && !isPreview
@@ -39,9 +44,9 @@ public final class PolychoraView: NSView, MTKViewDelegate {
     public init?(frame: NSRect, settings: PolychoraSettings, isPreview: Bool,
                  precompiledLibrary: URL? = nil, shaderSource: @escaping () throws -> String) {
         guard let device = MTLCreateSystemDefaultDevice() else { return nil }
-        let samples = isPreview ? 1 : 4
+        let samples = isPreview ? 1 : settings.msaa
         do {
-            renderer = try Renderer(device: device, sampleCount: samples, hdr: !isPreview,
+            renderer = try Renderer(device: device, sampleCount: samples, hdr: !isPreview && settings.hdr,
                                     precompiledLibrary: precompiledLibrary, shaderSource: shaderSource)
         } catch {
             NSLog("Polychora: renderer init failed: \(error)")
@@ -53,13 +58,8 @@ public final class PolychoraView: NSView, MTKViewDelegate {
         overlay = OverlayView(frame: NSRect(origin: .zero, size: frame.size))
         super.init(frame: frame)
 
-        mtkView.colorPixelFormat = renderer.colorFormat
-        if renderer.hdr {
-            mtkView.colorspace = CGColorSpace(name: CGColorSpace.extendedLinearSRGB)
-            (mtkView.layer as? CAMetalLayer)?.wantsExtendedDynamicRangeContent = true
-        }
         mtkView.depthStencilPixelFormat = Renderer.depthFormat
-        mtkView.sampleCount = samples
+        matchOutput()
         mtkView.isPaused = false
         mtkView.autoResizeDrawable = false
         mtkView.enableSetNeedsDisplay = false
@@ -74,6 +74,23 @@ public final class PolychoraView: NSView, MTKViewDelegate {
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    /// MSAA and HDR changes rebuild the renderer's pipelines; the view's formats follow.
+    private func configureOutput(samples: Int, hdr: Bool) {
+        do {
+            try renderer.configure(sampleCount: samples, hdr: hdr)
+        } catch {
+            log.error("output reconfiguration failed: \(String(describing: error), privacy: .public)")
+        }
+        matchOutput()
+    }
+
+    private func matchOutput() {
+        if mtkView.colorPixelFormat != renderer.colorFormat { mtkView.colorPixelFormat = renderer.colorFormat }
+        if mtkView.sampleCount != renderer.sampleCount { mtkView.sampleCount = renderer.sampleCount }
+        mtkView.colorspace = CGColorSpace(name: renderer.hdr ? CGColorSpace.extendedLinearSRGB : CGColorSpace.sRGB)
+        (mtkView.layer as? CAMetalLayer)?.wantsExtendedDynamicRangeContent = renderer.hdr
+    }
 
     /// Size the view to the screen its window sits on, regardless of the frame the host assigns.
     public var fitsScreen = false
@@ -195,9 +212,7 @@ public final class PolychoraView: NSView, MTKViewDelegate {
         lastTime = now
         if !paused { slideshow.advance(by: dt) }
         let frame = slideshow.frame()
-        if renderer.hdr {
-            renderer.headroom = Float(coveredScreen?.maximumExtendedDynamicRangeColorComponentValue ?? 1)
-        }
+        renderer.headroom = renderer.hdr ? Float(coveredScreen?.maximumExtendedDynamicRangeColorComponentValue ?? 1) : 1
         if renderer.draw(frame, in: view, interval: interval) {
             if missedFrames > 0 || renderedFrames == 0 {
                 log.info("rendering (after \(self.missedFrames) missed frames)")

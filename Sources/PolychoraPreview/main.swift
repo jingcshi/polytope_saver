@@ -9,6 +9,7 @@ import PolytopeKit
 //   PolychoraPreview
 //   PolychoraPreview --snapshot out.png [--kind 120] [--stereo 1] [--time 12] [--theme Ink] [--size 1600x1000] [--overlay quadrants|compact]
 //                    [--approach 0…1] [--yaw degrees] [--fade 0…1 transition progress]
+//                    [--surfaces cells|none] [--frame signature] [--disco] [--intensity x] [--opacity x] [--detail 0|1|2]
 
 let shaderURL = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -52,9 +53,11 @@ if CommandLine.arguments.contains("--bench") {
 }
 
 // The options sheet, rendered to a PNG for layout checks.
-//   PolychoraPreview --sheet out.png
+//   PolychoraPreview --sheet out.png [--tab 0…3] [--tree]
 if let out = argument("--sheet") {
+    ConfigureSheet.showsPolytopeTree = CommandLine.arguments.contains("--tree")
     let sheet = ConfigureSheet(settings: PolychoraSettings()) { _ in }
+    sheet.select(tab: Int(argument("--tab") ?? "0") ?? 0)
     let v = sheet.window.contentView!
     v.layoutSubtreeIfNeeded()
     let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds)!
@@ -79,7 +82,11 @@ if let out = argument("--snapshot") {
     case "none": renderer.surfaces = .none
     default: break
     }
-    if argument("--frame") == "signature" { renderer.frameColors = .signature }
+    if argument("--frame") == "signature" { renderer.frameColored = true }
+    renderer.disco = CommandLine.arguments.contains("--disco")
+    renderer.surfaceAdjust = .init(intensity: Double(argument("--intensity") ?? "1") ?? 1,
+                                   opacity: Double(argument("--opacity") ?? "1") ?? 1)
+    if let d = argument("--detail").flatMap(Int.init).flatMap(PolychoraSettings.Detail.init) { renderer.detail = d }
     let show = Slideshow(settings: settings, randomStart: false)
     show.seek(timeline: 10, rotation: time)
     show.overrideStereo(Double(argument("--stereo") ?? "0") ?? 0)
@@ -180,7 +187,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let all = PolychoraSettings.Surfaces.allCases
                 s.surfaces = all[((all.firstIndex(of: s.surfaces) ?? 0) + 1) % all.count]
             }
-        case "m": update { $0.frameColors = $0.frameColors == .steel ? .signature : .steel }
+        case "m": update { $0.frameColored.toggle() }
+        case "d": update { $0.disco.toggle() }
         case "=", "+": update { $0.speed = min($0.speed * 1.25, 8) }
         case "-": update { $0.speed = max($0.speed / 1.25, 0.1) }
         case " ": view.paused.toggle()
@@ -195,7 +203,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func printHelp() {
         print("""
         keys: ←/→ prev/next · 1-6 pick polytope · 0 cycle all · p projection mode · t theme
-              i info · l info layout · v fly-through · c clock · g frame rate · s surfaces · m frame colours · +/- speed · space pause · r reload shaders · f fullscreen · h help
+              i info · l info layout · v fly-through · c clock · g frame rate · s surfaces · m frame colours · d disco · +/- speed · space pause · r reload shaders · f fullscreen · h help
         shader: \(shaderURL.path) (auto-reloads on save)
         """)
     }

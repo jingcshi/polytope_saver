@@ -13,6 +13,14 @@
 
 - [x] v1.0.0 release, after the loose ends (round glow): Apple Silicon only (memoryless OIT targets need an Apple GPU); ad-hoc signed, so the installation guide covers Gatekeeper's "Open Anyway"; binary plus installation guide. `make release` → `build/Polychora-1.0.0.zip`; guide in `INSTALL.md`.
 - [ ] Collect reviews from people running it on other Macs (first-launch flow on a clean machine, base M1/M2 frame rates, 60 Hz and 144 Hz displays).
+- [x] Options sheet in four tabs (General / Colors / Tempo / Advanced), each with "Restore this tab" (General also "Restore All"); from issue #1 (wenzhang-zhang) and the bland Sky / Porcelain faces.
+    - Colors: a hue slider per polytope (OKLCH degrees, swatch in the theme's cell colour); Disco palette (every face / cell its own hue, golden angle apart, drifting 6°/s on the highlight clock; face chroma floored at 0.12); "Apply colors to frame" (was Frame colors); per-theme Color intensity (chroma ×) and Opacity (optical density ×: α → 1 − (1 − α)^k), ¼×–4×.
+    - Advanced: Antialiasing (Off / 2× / 4× MSAA), Surface detail (tessellation ×0.5 / 1 / 1.5), HDR (EDR) output, target frame rate, frame-rate readout. MSAA and HDR changes rebuild the pipelines at runtime.
+    - Polytope taxonomy (`Taxonomy.swift`): 4D Polychora → convex regular (shipped), star regular (10), convex uniform (5 families, 41). Each node is Hide / View only / View and fly-through, inherited downwards; setting a family clears its descendants' own modes. Hue ranges partition the wheel by tree position. The tree view (`PolytopeTreeView`) is built but hidden (`ConfigureSheet.showsPolytopeTree`, preview `--sheet --tree`); until then the Fly-through popup writes presets into it.
+    - 1.0 settings migrate (`flyThrough` → modes, `frameColors` → `frameColored`).
+- [ ] Reply to issue #1 (motion vs. rotation speed; new colour options).
+- [ ] When more polytopes ship: show the tree (replacing Fly-through), and expose family hue ranges rather than one slider per leaf.
+- [ ] Next release: update INSTALL.md's options table for the tabbed sheet.
 - [ ] (v1.1) Wide gamut (Display P3 primaries) for more saturated palettes. `oklch()` clamps to linear sRGB, so EDR output is still sRGB-gamut: map OKLCH into P3 instead and retune chroma (greens and cyans gain most).
 - [x] Polytope materials and textures (next round). Reference: the "Dimensions" film (Jos Leys, Étienne Ghys, Aurélien Alvarez), whose fly-in and pan our camera independently reproduces.
     - [x] Glass / acrylic texture, see `references/`. Agreed plan, in order:

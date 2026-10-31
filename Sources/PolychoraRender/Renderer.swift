@@ -34,6 +34,8 @@ struct Uniforms {
     var glass: SIMD4<Float>
     var cellColor: SIMD4<Float>
     var cells: SIMD4<Float>
+    var disco: SIMD4<Float>
+    var discoCell: SIMD4<Float>
 }
 
 /// Layout mirrors `Instance` in Polychora.metal.
@@ -48,7 +50,7 @@ public final class Renderer {
     public static let depthFormat = MTLPixelFormat.depth32Float
     /// EDR output is float16 in extended-linear sRGB (same primaries as before, values may exceed 1);
     /// SDR output (snapshots) is 8-bit sRGB.
-    public let hdr: Bool
+    public private(set) var hdr: Bool
     public var colorFormat: MTLPixelFormat { hdr ? .rgba16Float : .bgra8Unorm_srgb }
     /// Current EDR headroom of the target display (1 = SDR).
     public var headroom: Float = 1
@@ -62,10 +64,21 @@ public final class Renderer {
     public var transition: Transition = .dissolve
     public var coloring: PolychoraSettings.Coloring = .signature
     public var surfaces: PolychoraSettings.Surfaces = .faces
-    public var frameColors: PolychoraSettings.FrameColors = .steel
+    /// The frame takes the signature hue instead of the theme's metal.
+    public var frameColored = false
+    /// Signature hues (OKLCH degrees); missing kinds use the taxonomy default.
+    public var hues: [PolytopeKind: Float] = [:]
+    /// Chroma and optical density multipliers for faces and cells.
+    public var surfaceAdjust = PolychoraSettings.SurfaceAdjust()
+    public var disco = false
+    /// Disco hues turn by this many degrees per second of highlight-clock time.
+    static let discoDrift = 6.0
+    public var detail: PolychoraSettings.Detail = .medium {
+        didSet { if detail != oldValue { models.removeAll() } }
+    }
 
     public let device: MTLDevice
-    public let sampleCount: Int
+    public private(set) var sampleCount: Int
     public var theme: Theme = .ink
 
     private let queue: MTLCommandQueue
@@ -184,6 +197,20 @@ public final class Renderer {
     /// Shipped builds use a precompiled metallib; development compiles from source for hot reload.
     public var precompiledLibrary: URL?
 
+    /// Changes the frame's MSAA sample count and the output format, rebuilding the pipelines.
+    /// The caller reconfigures its view (sample count, colour format) to match.
+    public func configure(sampleCount: Int, hdr: Bool) throws {
+        guard sampleCount != self.sampleCount || hdr != self.hdr else { return }
+        let old = (self.sampleCount, self.hdr)
+        (self.sampleCount, self.hdr) = (sampleCount, hdr)
+        do {
+            try reloadShaders()
+        } catch {
+            (self.sampleCount, self.hdr) = old
+            throw error
+        }
+    }
+
     /// Recompile shaders; on failure the previous pipelines stay active.
     public func reloadShaders() throws {
         let library: MTLLibrary
@@ -299,7 +326,10 @@ public final class Renderer {
         }
         // Same grid spacing on S³ for every polytope (≈ 0.04 of the unit radius), so large
         // stereographic bubbles keep a smooth silhouette.
-        func gridLevel(_ length: Double) -> Int { min(max(Int((length / 0.04).rounded(.up)), 8), 48) }
+        func gridLevel(_ length: Double) -> Int {
+            let lo = Int((8 * detail.density).rounded()), hi = Int((48 * detail.density).rounded())
+            return min(max(Int((length * detail.density / 0.04).rounded(.up)), lo), hi)
+        }
         let m = Model(polytope: p, edges: buffer(edges), vertices: buffer(verts), faces: buffer(tris),
                       faceCount: tris.count,
                       grid: grid(level: gridLevel(p.edgeLength)),
@@ -336,9 +366,13 @@ public final class Renderer {
         let t = theme
         let r = m.framing * frame.rotation
         let signature = coloring == .signature
-        let face = signature ? t.signatureColors(frame.kind).face : t.face
+        let hue = hues[frame.kind] ?? Taxonomy.defaultHue(of: Taxonomy.id(of: frame.kind))
+        let intensity = Float(surfaceAdjust.intensity), density = Float(surfaceAdjust.opacity)
+        let colors = t.signatureColors(hue: hue, intensity: intensity)
+        let face = signature ? colors.face : t.face
         // Joints take the tube colour too, so the frame stays one casting.
-        let metal = frameColors == .signature ? t.signatureColors(frame.kind).edge : t.edge
+        let metal = frameColored ? colors.edge : t.edge
+        let drift = Float((frame.highlight * Slideshow.highlightSeconds * Self.discoDrift).truncatingRemainder(dividingBy: 360))
         func c(_ v: SIMD3<Float>) -> SIMD4<Float> { SIMD4<Float>(v, 1) }
         // EDR: highlights roll off towards min(theme peak, display headroom); the highlight gain only
         // applies to the extent the display has headroom, so SDR output is unchanged.
@@ -365,11 +399,14 @@ public final class Renderer {
             hdr: [ceiling, hdrActive, 0, 0],
             metal: [t.metal.sharpness, t.metal.reflection, t.metal.softbox, t.metal.diffuse],
             metalTint: [t.metal.tint, 0, 0, 0],
-            glass: [t.glass.glassAlpha, t.glass.bubbleAlpha, t.glass.seam, 0],
-            cellColor: t.cellColor(frame.kind),
+            glass: [t.glass.glassAlpha, t.glass.bubbleAlpha, t.glass.seam, density],
+            cellColor: t.cellColor(hue: hue, intensity: intensity),
             // Phase wrapped per group cycle to keep float precision over long sessions.
             cells: [Float(frame.highlight.truncatingRemainder(dividingBy: Double(m.highlightGroups))),
-                    Float(m.highlightGroups), Float(Slideshow.highlightHandoverStart), 0])
+                    Float(m.highlightGroups), Float(Slideshow.highlightHandoverStart), density],
+            // Themes keep face chroma low for one tint; a mosaic of hues needs more to tell them apart.
+            disco: [disco ? 1 : 0, drift, t.signature.faceL, max(t.signature.faceC, 0.12) * intensity],
+            discoCell: [t.cells.L, t.cells.C * intensity, hue, 0])
     }
 
     public func encode(_ frame: FrameState, pass: MTLRenderPassDescriptor, size: CGSize,

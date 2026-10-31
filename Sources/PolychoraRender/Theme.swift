@@ -2,21 +2,6 @@ import Foundation
 import simd
 import PolytopeKit
 
-extension PolytopeKind {
-    /// Signature hue, OKLCH degrees: red 5-cell, blue tesseract, yellow 16-cell, magenta 24-cell,
-    /// cyan 120-cell, green 600-cell.
-    public var signatureHue: Float {
-        switch self {
-        case .cell5: return 29
-        case .cell8: return 264
-        case .cell16: return 100
-        case .cell24: return 330
-        case .cell120: return 200
-        case .cell600: return 145
-        }
-    }
-}
-
 /// OKLCH (Björn Ottosson's Oklab in polar form) to linear sRGB, clamped to the gamut.
 /// Equal L reads as equal lightness across hues, unlike HSV.
 func oklch(_ L: Float, _ C: Float, _ hDegrees: Float) -> SIMD3<Float> {
@@ -110,15 +95,16 @@ public struct Theme: Sendable {
         public var faceAlphaScale: Float
     }
 
-    /// Edge, vertex and face colours (linear sRGB) for a polytope in this theme's signature palette.
-    public func signatureColors(_ kind: PolytopeKind) -> (edge: SIMD3<Float>, vertex: SIMD3<Float>, face: SIMD3<Float>) {
-        let h = kind.signatureHue, s = signature
-        return (oklch(s.edgeL, s.edgeC, h), oklch(s.vertexL, s.vertexC, h), oklch(s.faceL, s.faceC, h))
+    /// Edge, vertex and face colours (linear sRGB) for a signature hue in this theme's palette;
+    /// `intensity` scales the face chroma.
+    public func signatureColors(hue h: Float, intensity: Float = 1) -> (edge: SIMD3<Float>, vertex: SIMD3<Float>, face: SIMD3<Float>) {
+        let s = signature
+        return (oklch(s.edgeL, s.edgeC, h), oklch(s.vertexL, s.vertexC, h), oklch(s.faceL, s.faceC * intensity, h))
     }
 
-    /// Highlighted cell colour for a polytope, rgb + opacity, in its signature hue.
-    public func cellColor(_ kind: PolytopeKind) -> SIMD4<Float> {
-        SIMD4(oklch(cells.L, cells.C, kind.signatureHue), cells.opacity)
+    /// Highlighted cell colour for a signature hue, rgb + opacity; `intensity` scales the chroma.
+    public func cellColor(hue: Float, intensity: Float = 1) -> SIMD4<Float> {
+        SIMD4(oklch(cells.L, cells.C * intensity, hue), cells.opacity)
     }
 
     public static let ink = Theme(

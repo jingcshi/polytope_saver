@@ -95,7 +95,7 @@ public final class Slideshow {
     }
 
     private func rebuildOrder() {
-        order = settings.polytope.map { [$0] } ?? PolytopeKind.allCases
+        order = settings.polytope.map { [$0] } ?? settings.shownKinds
         offset %= max(order.count, 1)
     }
 
@@ -106,7 +106,7 @@ public final class Slideshow {
 
     private func phases(_ kind: PolytopeKind) -> [Phase] {
         let d = durations, h = d.hold
-        let fly = settings.flyThrough.applies(to: kind)
+        let fly = settings.mode(of: kind) == .flyThrough
         let halfFade = d.fade / 2
         let first: Double = settings.projection == .stereographic ? 1 : 0
         var out = [Phase(kind: .fadeIn, duration: halfFade, stereo: first)]

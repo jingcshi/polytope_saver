@@ -26,10 +26,32 @@ struct Uniforms {
     float4 hdr;         // x: highlight ceiling = min(theme peak, display headroom), y: EDR active 0…1
     float4 metal;       // specular exponent, reflection, softbox, diffuse
     float4 metalTint;   // x: how far reflections take the base colour (0 steel, 1 brass)
-    float4 glass;       // glass alpha, bubble alpha, seam brightness
+    float4 glass;       // glass alpha, bubble alpha, seam brightness, optical density multiplier
     float4 cellColor;   // rgb, opacity (only the highlighted Hopf ring is drawn)
-    float4 cells;       // highlight phase, highlight groups, hand-over start (fraction of a slot)
+    float4 cells;       // highlight phase, highlight groups, hand-over start (fraction of a slot), optical density multiplier
+    float4 disco;       // on (0/1), hue drift (degrees), face OKLCH L, face OKLCH C
+    float4 discoCell;   // cell OKLCH L, cell OKLCH C, signature hue (degrees)
 };
+
+// OKLCH to linear sRGB, clamped to the gamut (as `oklch` in Theme.swift).
+static float3 oklch(float L, float C, float hDegrees) {
+    float h = hDegrees * (M_PI_F / 180.0);
+    float a = C * cos(h), b = C * sin(h);
+    float l = pow(L + 0.3963377774 * a + 0.2158037573 * b, 3.0);
+    float m = pow(L - 0.1055613458 * a - 0.0638541728 * b, 3.0);
+    float s = pow(L - 0.0894841775 * a - 1.2914855480 * b, 3.0);
+    return saturate(float3(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+                           -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+                           -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s));
+}
+
+// Disco palette: element i's hue, the golden angle apart from its predecessor so neighbours differ.
+static float discoHue(float i, constant Uniforms& u) {
+    return u.discoCell.z + 137.50776 * i + u.disco.y;
+}
+
+// Scales optical density by k: an alpha a becomes 1 − (1 − a)^k, which stays within [0, 1].
+static float denser(float a, float k) { return 1.0 - pow(1.0 - saturate(a), k); }
 
 // EDR gain for highlights; 1 on SDR displays.
 static float highlightGain(constant Uniforms& u) { return 1.0 + (u.highlight.w - 1.0) * u.hdr.y; }
@@ -334,7 +356,8 @@ vertex FaceOut face_vs(uint vid [[vertex_id]], uint iid [[instance_id]],
     o.position = u.viewProj * float4(q.p, 1.0);
     o.world = q.p;
     o.normal = normalize(cross(qu.p - q.p, qv.p - q.p));
-    o.color = ringColor(f.info.x, u.style.x, u.faceColor.xyz, u);
+    o.color = u.disco.x > 0.5 ? oklch(u.disco.z, u.disco.w, discoHue(f.info.y, u))
+                              : ringColor(f.info.x, u.style.x, u.faceColor.xyz, u);
     o.valid = q.valid;
     o.lambda = q.lambda;
     o.obj = f.a + bc.x * (f.b - f.a) + bc.y * (f.c - f.a);
@@ -401,7 +424,7 @@ fragment OITOut face_fs(FaceOut in [[stage_in]], constant Uniforms& u [[buffer(0
         lBubble = (0.03 + 0.97 * schlick) * 0.6 * env + pow(NoH, 30.0) * 0.5 * u.style.z * highlightGain(u);
     }
 
-    float alpha = saturate(mix(aGlass, aBubble, t));
+    float alpha = denser(mix(aGlass, aBubble, t), u.glass.w);
     float3 c = in.color * body + mix(lGlass, lBubble, t) / max(alpha, 1e-3);
     alpha *= visibility;
     c = toneCeiling(applyFog(ember(c, glow, u), in.world, in.lambda, u), u);
@@ -465,7 +488,7 @@ vertex CellOut cell_vs(uint vid [[vertex_id]], uint iid [[instance_id]],
     o.position = u.viewProj * float4(q.p, 1.0);
     o.world = q.p;
     o.normal = normalize(cross(qu.p - q.p, qv.p - q.p));
-    o.color = u.cellColor.rgb;
+    o.color = u.disco.x > 0.5 ? oklch(u.discoCell.x, u.discoCell.y, discoHue(float(cell), u)) : u.cellColor.rgb;
     o.opacity = u.cellColor.a * active;
     o.valid = q.valid * pc.valid;
     o.lambda = q.lambda;
@@ -555,7 +578,7 @@ fragment OITOut cell_fs(CellOut in [[stage_in]], constant Uniforms& u [[buffer(0
     float3 lJelly = (0.03 + 0.97 * schlick) * 0.4 * env
                   + pow(saturate(dot(n, H)), 24.0) * 0.4 * u.style.z * highlightGain(u);
 
-    float alpha = saturate(mix(aAcrylic, aJelly, t));
+    float alpha = denser(mix(aAcrylic, aJelly, t), u.cells.w);
     float3 c = mix(cAcrylic, cJelly, t) + mix(lAcrylic, lJelly, t) / max(alpha, 1e-3);
     alpha *= in.opacity * smoothstep(u.fog.y, u.fog.z, dist) * poleVisibility(in.lambda, u) * in.presence;
     c = toneCeiling(applyFog(ember(c, glow, u), in.world, in.lambda, u), u);

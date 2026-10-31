@@ -128,10 +128,7 @@ public final class ConfigureSheet: NSObject {
     }
 
     private static func button(_ title: String, _ target: AnyObject, _ action: Selector) -> NSButton {
-        let b = NSButton(title: title, target: target, action: action)
-        b.controlSize = .small
-        b.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
-        return b
+        NSButton(title: title, target: target, action: action)
     }
 
     /// Form grid: labels right-aligned, controls left-aligned. Labels of slider rows centre on the slider
@@ -159,7 +156,9 @@ public final class ConfigureSheet: NSObject {
 
     /// A tab's content: its form at the top, its restore buttons at the bottom right.
     private static func page(_ grid: NSGridView, restore: [NSButton]) -> NSView {
-        let row = NSStackView(views: [caption("Restore defaults:")] + restore)
+        let label = NSTextField(labelWithString: "Restore defaults:")
+        label.textColor = .secondaryLabelColor
+        let row = NSStackView(views: [label] + restore)
         row.spacing = 6
         // The grid is pinned at the top only, so it keeps its natural height on shorter tabs.
         let page = NSView()
@@ -311,7 +310,8 @@ public final class ConfigureSheet: NSObject {
             root.addSubview(v)
         }
         NSLayoutConstraint.activate([
-            tabBar.topAnchor.constraint(equalTo: root.topAnchor, constant: 16),
+            // System Settings' sheet frame covers the top of the view.
+            tabBar.topAnchor.constraint(equalTo: root.topAnchor, constant: 28),
             tabBar.centerXAnchor.constraint(equalTo: tabs.centerXAnchor),
             tabs.topAnchor.constraint(equalTo: tabBar.bottomAnchor, constant: 12),
             tabs.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 20),

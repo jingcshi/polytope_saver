@@ -137,7 +137,7 @@ public final class ConfigureSheet: NSObject {
         let grid = NSGridView(views: rows)
         grid.column(at: 0).xPlacement = .trailing
         grid.column(at: 1).xPlacement = .leading
-        grid.rowSpacing = 10
+        grid.rowSpacing = 8
         grid.columnSpacing = 8
         for (label, control) in sliders {
             guard let cell = grid.cell(for: label) else { continue }
@@ -167,13 +167,13 @@ public final class ConfigureSheet: NSObject {
             page.addSubview(v)
         }
         NSLayoutConstraint.activate([
-            grid.topAnchor.constraint(equalTo: page.topAnchor, constant: 20),
+            grid.topAnchor.constraint(equalTo: page.topAnchor, constant: 24),
             grid.leadingAnchor.constraint(equalTo: page.leadingAnchor, constant: 20),
             grid.trailingAnchor.constraint(lessThanOrEqualTo: page.trailingAnchor, constant: -20),
-            row.topAnchor.constraint(greaterThanOrEqualTo: grid.bottomAnchor, constant: 18),
+            row.topAnchor.constraint(greaterThanOrEqualTo: grid.bottomAnchor, constant: 14),
             row.trailingAnchor.constraint(equalTo: page.trailingAnchor, constant: -20),
             row.leadingAnchor.constraint(greaterThanOrEqualTo: page.leadingAnchor, constant: 20),
-            row.bottomAnchor.constraint(equalTo: page.bottomAnchor, constant: -16),
+            row.bottomAnchor.constraint(equalTo: page.bottomAnchor, constant: -14),
         ])
         return page
     }
@@ -215,6 +215,7 @@ public final class ConfigureSheet: NSObject {
             swatch.widthAnchor.constraint(equalToConstant: Self.swatchSize).isActive = true
             swatch.heightAnchor.constraint(equalToConstant: Self.swatchSize).isActive = true
             let slider = hueSliders[i]
+            slider.controlSize = .small
             slider.widthAnchor.constraint(equalToConstant: Self.sliderWidth - Self.swatchSize - 6).isActive = true
             slider.target = self
             slider.action = #selector(hueChanged)
@@ -310,10 +311,11 @@ public final class ConfigureSheet: NSObject {
             root.addSubview(v)
         }
         NSLayoutConstraint.activate([
-            // System Settings' sheet frame covers the top of the view.
-            tabBar.topAnchor.constraint(equalTo: root.topAnchor, constant: 28),
+            // System Settings shows at most ~530 pt of the sheet's height and crops the rest from the top,
+            // so the tab bar straddles the tab box's border rather than sitting above it.
+            tabBar.topAnchor.constraint(equalTo: root.topAnchor, constant: 14),
             tabBar.centerXAnchor.constraint(equalTo: tabs.centerXAnchor),
-            tabs.topAnchor.constraint(equalTo: tabBar.bottomAnchor, constant: 12),
+            tabs.topAnchor.constraint(equalTo: tabBar.centerYAnchor),
             tabs.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 20),
             tabs.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -20),
             buttons.topAnchor.constraint(equalTo: tabs.bottomAnchor, constant: 16),

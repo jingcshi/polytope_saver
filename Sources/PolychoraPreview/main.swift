@@ -60,6 +60,18 @@ if let out = argument("--sheet") {
     sheet.select(tab: Int(argument("--tab") ?? "0") ?? 0)
     let v = sheet.window.contentView!
     v.layoutSubtreeIfNeeded()
+    // --squash: System Settings briefly lays the sheet out shorter while presenting it.
+    if CommandLine.arguments.contains("--squash") {
+        let full = v.frame.size
+        v.setFrameSize(NSSize(width: full.width, height: full.height - 55))
+        v.layoutSubtreeIfNeeded()
+        v.setFrameSize(full)
+        v.layoutSubtreeIfNeeded()
+    }
+    if CommandLine.arguments.contains("--frames") {
+        print("root \(v.frame) window content \(sheet.window.contentView!.frame)")
+        for s in v.subviews { print("  \(type(of: s)) \(s.frame) ambiguous=\(s.hasAmbiguousLayout)") }
+    }
     let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds)!
     v.cacheDisplay(in: v.bounds, to: rep)
     try rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: out))

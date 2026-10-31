@@ -185,8 +185,8 @@ public final class ConfigureSheet: NSObject {
         self.settings = settings
         self.onSave = onSave
         adjustedTheme = settings.theme
-        let stack = NSStackView()
-        view = stack
+        let root = NSView()
+        view = root
         super.init()
 
         Self.popup(projection, PolychoraSettings.Projection.allCases, \.label)
@@ -290,31 +290,38 @@ public final class ConfigureSheet: NSObject {
         tabs.frame = NSRect(x: 0, y: 0, width: 1000, height: 1000)
         let chrome = NSSize(width: 1000 - tabs.contentRect.width, height: 1000 - tabs.contentRect.height)
         tabs.translatesAutoresizingMaskIntoConstraints = false
-        tabs.widthAnchor.constraint(equalToConstant: ceil(content.width + chrome.width)).isActive = true
-        tabs.heightAnchor.constraint(equalToConstant: ceil(content.height + chrome.height)).isActive = true
+        // Below required: System Settings briefly lays the sheet out shorter while presenting it, and a
+        // required size would make Auto Layout break the insets instead (they stay broken afterwards).
+        for c in [tabs.widthAnchor.constraint(equalToConstant: ceil(content.width + chrome.width)),
+                  tabs.heightAnchor.constraint(equalToConstant: ceil(content.height + chrome.height))] {
+            c.priority = NSLayoutConstraint.Priority(999)
+            c.isActive = true
+        }
 
         let cancel = NSButton(title: "Cancel", target: self, action: #selector(cancelPressed))
         cancel.keyEquivalent = "\u{1b}"
         let ok = NSButton(title: "OK", target: self, action: #selector(okPressed))
         ok.keyEquivalent = "\r"
         for b in [cancel, ok] { b.widthAnchor.constraint(equalToConstant: Self.buttonWidth).isActive = true }
-        let buttons = NSStackView()
-        buttons.setViews([cancel, ok], in: .trailing)
+        let buttons = NSStackView(views: [cancel, ok])
 
-        let bar = NSStackView()
-        bar.setViews([tabBar], in: .center)
-        stack.setViews([bar, tabs, buttons], in: .leading)
-        stack.orientation = .vertical
-        stack.alignment = .width
-        stack.spacing = 12
-        stack.edgeInsets = NSEdgeInsets(top: 16, left: 20, bottom: 20, right: 20)
+        // Explicit constraints: the tab view's size is fixed, so nothing else may claim its width.
+        for v in [tabBar, tabs, buttons] as [NSView] {
+            v.translatesAutoresizingMaskIntoConstraints = false
+            root.addSubview(v)
+        }
+        NSLayoutConstraint.activate([
+            tabBar.topAnchor.constraint(equalTo: root.topAnchor, constant: 16),
+            tabBar.centerXAnchor.constraint(equalTo: tabs.centerXAnchor),
+            tabs.topAnchor.constraint(equalTo: tabBar.bottomAnchor, constant: 12),
+            tabs.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 20),
+            tabs.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -20),
+            buttons.topAnchor.constraint(equalTo: tabs.bottomAnchor, constant: 16),
+            buttons.trailingAnchor.constraint(equalTo: tabs.trailingAnchor),
+            buttons.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -20),
+        ])
         load()
-        // System Settings lays the view out larger than the sheet it shows; pinning the size keeps the
-        // content where the sheet is.
-        let size = stack.fittingSize
-        stack.widthAnchor.constraint(equalToConstant: size.width).isActive = true
-        stack.heightAnchor.constraint(equalToConstant: size.height).isActive = true
-        stack.frame.size = size
+        root.frame.size = root.fittingSize
     }
 
     /// Opens on a given tab (preview app snapshots).

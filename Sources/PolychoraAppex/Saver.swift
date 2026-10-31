@@ -65,6 +65,31 @@ final class SaverConfigurationViewController: ScreenSaverConfigurationViewContro
         sheet = s
         view = s.view
         preferredContentSize = s.view.fittingSize
+        log.notice("config loadView: fitting=\(NSStringFromSize(s.view.fittingSize), privacy: .public)")
+    }
+
+    override func viewDidAppear() {
+        super.viewDidAppear()
+        logGeometry("viewDidAppear")
+    }
+
+    override func viewDidLayout() {
+        super.viewDidLayout()
+        logGeometry("viewDidLayout")
+    }
+
+    private func logGeometry(_ event: String) {
+        let w = view.window
+        log.notice("""
+            config \(event, privacy: .public): view=\(NSStringFromRect(self.view.frame), privacy: .public) \
+            fitting=\(NSStringFromSize(self.view.fittingSize), privacy: .public) \
+            preferred=\(NSStringFromSize(self.preferredContentSize), privacy: .public) \
+            window=\(NSStringFromRect(w?.frame ?? .zero), privacy: .public) \
+            content=\(NSStringFromRect(w?.contentView?.frame ?? .zero), privacy: .public) \
+            superview=\(String(describing: self.view.superview.map { type(of: $0) }), privacy: .public) \
+            \(NSStringFromRect(self.view.superview?.frame ?? .zero), privacy: .public) \
+            scale=\(w?.backingScaleFactor ?? 0)
+            """)
     }
 }
 

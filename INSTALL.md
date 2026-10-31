@@ -21,6 +21,8 @@ Polychora is a macOS screensaver of the six regular 4D polytopes.
 
 To pick it by hand instead, choose **Polychora** under **System Settings → Wallpaper → Screen Saver → Other**.
 
+**Upgrading:** quit System Settings, replace `Polychora.app` in Applications, and open it again. Opening it reloads macOS's wallpaper service, which otherwise keeps talking to the old version and shows a black screen.
+
 ## Options
 
 **System Settings → Wallpaper → Screen Saver**, select Polychora, then **Options…**:
@@ -45,5 +47,6 @@ Pick another screensaver in System Settings, then move `/Applications/Polychora.
 ## Troubleshooting
 
 - **Polychora isn't listed under Other.** Check that the app is in `/Applications` itself, not a subfolder, and open it once. If it still doesn't appear, log out and back in.
+- **Black screen after upgrading.** Open `Polychora.app` once more, or run `killall WallpaperAgent` in Terminal.
 - **Stutter or a hot Mac.** Lower the target frame rate, or set Surfaces to Cells or None.
 - **Checking the download.** `shasum -a 256 Polychora-1.0.0.zip` should match the checksum on the release page.

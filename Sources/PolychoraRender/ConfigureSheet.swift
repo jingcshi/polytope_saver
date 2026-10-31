@@ -309,7 +309,12 @@ public final class ConfigureSheet: NSObject {
         stack.spacing = 12
         stack.edgeInsets = NSEdgeInsets(top: 16, left: 20, bottom: 20, right: 20)
         load()
-        stack.frame.size = stack.fittingSize
+        // System Settings lays the view out larger than the sheet it shows; pinning the size keeps the
+        // content where the sheet is.
+        let size = stack.fittingSize
+        stack.widthAnchor.constraint(equalToConstant: size.width).isActive = true
+        stack.heightAnchor.constraint(equalToConstant: size.height).isActive = true
+        stack.frame.size = size
     }
 
     /// Opens on a given tab (preview app snapshots).

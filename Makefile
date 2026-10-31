@@ -75,6 +75,8 @@ install: app uninstall-legacy
 	open "$(APP_DIR)/Polychora.app" --args --register-only
 	sleep 2
 	pluginkit -a "$(APP_DIR)/Polychora.app/Contents/PlugIns/Polychora.appex"
+	# WallpaperAgent keeps a handle to the replaced extension's process and would show black screens.
+	-killall WallpaperAgent 2>/dev/null
 	sleep 2
 	@pluginkit -m -v -p com.apple.screensaver | grep -i polychora || echo "warning: pluginkit does not list Polychora"
 	@echo "Installed. Launch /Applications/Polychora.app to make it the screensaver on all displays."

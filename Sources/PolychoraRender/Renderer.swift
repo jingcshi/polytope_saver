@@ -71,6 +71,7 @@ public final class Renderer {
     /// Chroma and optical density multipliers for faces and cells.
     public var surfaceAdjust = PolychoraSettings.SurfaceAdjust()
     public var disco = false
+    public var cellStyle: PolychoraSettings.CellStyle = .acrylic
     /// Disco hues turn by this many degrees per second of highlight-clock time.
     static let discoDrift = 6.0
     public var detail: PolychoraSettings.Detail = .medium {
@@ -93,7 +94,7 @@ public final class Renderer {
     private var models: [PolytopeKind: Model] = [:]
 
     private struct Pipelines {
-        let background, fade, edge, vertex, face, cellBack, cell, composite: MTLRenderPipelineState
+        let background, fade, edge, vertex, face, cellBack, cell, cellSolid, cellSolidFade, composite: MTLRenderPipelineState
     }
 
     /// Weighted blended order-independent transparency (McGuire & Bavoil 2013) for faces and cells.
@@ -276,6 +277,8 @@ public final class Renderer {
             face: try pipeline("face_vs", "face_fs", blend: false, transparent: true, accumulate: true),
             cellBack: try pipeline("cell_vs", "cell_back_fs", blend: false, transparent: true, backs: true),
             cell: try pipeline("cell_vs", "cell_fs", blend: false, transparent: true, accumulate: true),
+            cellSolid: try pipeline("cell_vs", "cell_solid_fs", blend: false),
+            cellSolidFade: try pipeline("cell_vs", "cell_solid_fade_fs", blend: false, transparent: true, accumulate: true),
             composite: try pipeline("background_vs", "oit_composite_fs", blend: true, transparent: true))
     }
 
@@ -434,6 +437,28 @@ public final class Renderer {
                                       indexBuffer: mesh.indices, indexBufferOffset: 0, instanceCount: count)
         }
 
+        // Only the highlighted ring is drawn, plus the next one during the hand-over (as in cell_vs).
+        func drawCells(_ enc: MTLRenderCommandEncoder, _ pipelines: [MTLRenderPipelineState]) {
+            enc.setVertexBuffer(m.cellCentroids, offset: 0, index: 3)
+            enc.setVertexBuffer(m.cellAnchors, offset: 0, index: 4)
+            enc.setVertexBuffer(m.cellGrid.vertices, offset: 0, index: 0)
+            enc.setVertexBuffer(m.cellTris, offset: 0, index: 1)
+            let n = m.highlightGroups
+            let phase = frame.highlight.truncatingRemainder(dividingBy: Double(n))
+            let current = Int(phase)
+            let handover = smoothstep(Slideshow.highlightHandoverStart, 1.0, phase - Double(current))
+            let groups = handover > 0 ? [current, (current + 1) % n] : [current]
+            for pipeline in pipelines {
+                enc.setRenderPipelineState(pipeline)
+                for g in groups {
+                    let r = m.groupRanges[g]
+                    enc.drawIndexedPrimitives(type: .triangle, indexCount: m.cellGrid.indexCount, indexType: .uint32,
+                                              indexBuffer: m.cellGrid.indices, indexBufferOffset: 0,
+                                              instanceCount: r.count, baseVertex: 0, baseInstance: r.lowerBound)
+                }
+            }
+        }
+
         guard let opaque = commandBuffer.makeRenderCommandEncoder(descriptor: pass) else { return }
         opaque.setVertexBytes(&u, length: uSize, index: 2)
         opaque.setFragmentBytes(&u, length: uSize, index: 0)
@@ -445,6 +470,10 @@ public final class Renderer {
         draw(opaque, tube, m.edges, count: m.polytope.edges.count)
         opaque.setRenderPipelineState(p.vertex)
         draw(opaque, sphere, m.vertices, count: m.polytope.vertices.count)
+        if surfaces == .cells && cellStyle == .solid {
+            opaque.setCullMode(.none)
+            drawCells(opaque, [p.cellSolid])
+        }
         opaque.endEncoding()
 
         // Pass 2, single-sampled: faces / cells into the OIT accumulators over the resolved frame. The
@@ -479,27 +508,11 @@ public final class Renderer {
             enc.setRenderPipelineState(p.face)
             enc.setVertexBuffer(m.faceCentroids, offset: 0, index: 3)
             draw(enc, m.grid, m.faces, count: m.faceCount)
+        case .cells where cellStyle == .solid:
+            drawCells(enc, [p.cellSolidFade])    // the opaque parts were drawn with the frame
         case .cells:
-            enc.setVertexBuffer(m.cellCentroids, offset: 0, index: 3)
-            enc.setVertexBuffer(m.cellAnchors, offset: 0, index: 4)
-            enc.setVertexBuffer(m.cellGrid.vertices, offset: 0, index: 0)
-            enc.setVertexBuffer(m.cellTris, offset: 0, index: 1)
-            // Only the highlighted ring is drawn, plus the next one during the hand-over (as in cell_vs).
-            let n = m.highlightGroups
-            let phase = frame.highlight.truncatingRemainder(dividingBy: Double(n))
-            let current = Int(phase)
-            let handover = smoothstep(Slideshow.highlightHandoverStart, 1.0, phase - Double(current))
-            let groups = handover > 0 ? [current, (current + 1) % n] : [current]
             // Back faces first: the front faces read their distances.
-            for pipeline in [p.cellBack, p.cell] {
-                enc.setRenderPipelineState(pipeline)
-                for g in groups {
-                    let r = m.groupRanges[g]
-                    enc.drawIndexedPrimitives(type: .triangle, indexCount: m.cellGrid.indexCount, indexType: .uint32,
-                                              indexBuffer: m.cellGrid.indices, indexBufferOffset: 0,
-                                              instanceCount: r.count, baseVertex: 0, baseInstance: r.lowerBound)
-                }
-            }
+            drawCells(enc, [p.cellBack, p.cell])
         }
 
         enc.setDepthStencilState(depthOff)

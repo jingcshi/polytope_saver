@@ -31,6 +31,7 @@ if CommandLine.arguments.contains("--bench") {
     let frames = Int(argument("--frames") ?? "240") ?? 240
     let samples = Int(argument("--samples") ?? "4") ?? 4
     let renderer = try Renderer(device: MTLCreateSystemDefaultDevice()!, sampleCount: samples, shaderSource: loadShader)
+    if argument("--cell-style") == "solid" { renderer.cellStyle = .solid }
     print("kind  proj    surfaces  median ms  p90 ms")
     for kind in [PolytopeKind.cell120, .cell600] {
         for stereo in [0.0, 1.0] {
@@ -96,6 +97,7 @@ if let out = argument("--snapshot") {
     }
     if argument("--frame") == "signature" { renderer.frameColored = true }
     renderer.disco = CommandLine.arguments.contains("--disco")
+    if argument("--cell-style") == "solid" { renderer.cellStyle = .solid }
     renderer.surfaceAdjust = .init(intensity: Double(argument("--intensity") ?? "1") ?? 1,
                                    opacity: Double(argument("--opacity") ?? "1") ?? 1)
     if let d = argument("--detail").flatMap(Int.init).flatMap(PolychoraSettings.Detail.init) { renderer.detail = d }

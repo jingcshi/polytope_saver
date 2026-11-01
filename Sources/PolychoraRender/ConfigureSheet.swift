@@ -33,6 +33,7 @@ public final class ConfigureSheet: NSObject {
     private let fly = NSPopUpButton()
     private let theme = NSPopUpButton()
     private let surfaces = NSPopUpButton()
+    private let cellStyle = NSPopUpButton()
     private let info = NSButton(checkboxWithTitle: "Show info card", target: nil, action: nil)
     private let clock = NSButton(checkboxWithTitle: "Show clock", target: nil, action: nil)
     private lazy var tree = PolytopeTreeView(width: 420, height: 220)
@@ -201,6 +202,10 @@ public final class ConfigureSheet: NSObject {
         Self.popup(fly, PolychoraSettings.FlyThrough.allCases, \.label)
         Self.popup(theme, Theme.all, \.name)
         Self.popup(surfaces, PolychoraSettings.Surfaces.allCases, \.label)
+        Self.popup(cellStyle, PolychoraSettings.CellStyle.allCases, \.label)
+        cellStyle.toolTip = "Material of the cells, when Surfaces is set to Cells."
+        surfaces.target = self
+        surfaces.action = #selector(surfacesChanged)
         Self.popup(msaa, PolychoraSettings.msaaSteps) { $0 == 1 ? "Off" : "\($0)× MSAA" }
         Self.popup(detail, PolychoraSettings.Detail.allCases, \.label)
         theme.target = self
@@ -209,7 +214,8 @@ public final class ConfigureSheet: NSObject {
         let all = [Self.button("Restore All", self, #selector(restoreAll))]
         // The tree replaces the fly-through presets once it is shown.
         let first: [(String, NSView)] = Self.showsPolytopeTree ? [("Polytopes:", tree)] : [("Fly-through:", fly)]
-        var general: [[NSView]] = (first + [("Projection:", projection), ("Theme:", theme), ("Surfaces:", surfaces)])
+        var general: [[NSView]] = (first + [("Projection:", projection), ("Theme:", theme), ("Surfaces:", surfaces),
+                                ("Cells:", cellStyle)])
             .map { [NSTextField(labelWithString: $0.0), $0.1] }
         general += [info, clock].map { [NSGridCell.emptyContentView, $0] }
 
@@ -350,6 +356,8 @@ public final class ConfigureSheet: NSObject {
         fly.selectItem(at: s.flyThrough.rawValue)
         theme.selectItem(withTitle: s.theme)
         surfaces.selectItem(at: PolychoraSettings.Surfaces.allCases.firstIndex(of: s.surfaces) ?? 1)
+        cellStyle.selectItem(at: s.cellStyle.rawValue)
+        surfacesChanged()
         info.state = s.showInfo ? .on : .off
         clock.state = s.showClock ? .on : .off
         tree.modes = s.polytopeModes
@@ -380,6 +388,7 @@ public final class ConfigureSheet: NSObject {
         settings.theme = theme.titleOfSelectedItem ?? Theme.ink.name
         let s = surfaces.indexOfSelectedItem, cases = PolychoraSettings.Surfaces.allCases
         settings.surfaces = cases.indices.contains(s) ? cases[s] : .faces
+        settings.cellStyle = .init(rawValue: cellStyle.indexOfSelectedItem) ?? .acrylic
         settings.showInfo = info.state == .on
         settings.showClock = clock.state == .on
         if Self.showsPolytopeTree {
@@ -437,6 +446,11 @@ public final class ConfigureSheet: NSObject {
             let c = t.cellColor(hue: Float(hueSliders[i].doubleValue))
             swatch.layer?.backgroundColor = CGColor(colorSpace: linear, components: [CGFloat(c.x), CGFloat(c.y), CGFloat(c.z), 1])
         }
+    }
+
+    @objc private func surfacesChanged() {
+        let s = surfaces.indexOfSelectedItem, cases = PolychoraSettings.Surfaces.allCases
+        cellStyle.isEnabled = cases.indices.contains(s) && cases[s] == .cells
     }
 
     @objc private func targetFPSChanged() {

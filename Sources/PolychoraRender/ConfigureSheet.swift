@@ -63,6 +63,13 @@ public final class ConfigureSheet: NSObject {
     private let fpsReadout = ConfigureSheet.caption("")
     private let fps = NSButton(checkboxWithTitle: "Show frame rate", target: nil, action: nil)
 
+    // Experiments, in `PolychoraSettings.Experiments.paths` order.
+    private let experimentBoxes = [
+        "Dim the frame outside the highlighted ring", "Inset cells (95%, not exact geometry)",
+        "Travelling highlight along the ring", "Staged ring hand-over",
+        "Attenuate enclosing cells (perspective)", "Straight tubes in perspective",
+    ].map { NSButton(checkboxWithTitle: $0, target: nil, action: nil) }
+
     // MARK: Controls
 
     /// Continuous slider over log2 of a ¼×–4× multiplier; tick marks at both ends as in Apple's Flurry.
@@ -165,7 +172,7 @@ public final class ConfigureSheet: NSObject {
     }
 
     /// A tab's content: its form at the top, its restore buttons at the bottom right.
-    private static func page(_ grid: NSGridView, restore: [NSButton]) -> NSView {
+    private static func page(_ grid: NSView, restore: [NSButton]) -> NSView {
         let label = NSTextField(labelWithString: "Restore defaults:")
         label.textColor = .secondaryLabelColor
         let row = NSStackView(views: [label] + restore)
@@ -280,6 +287,14 @@ public final class ConfigureSheet: NSObject {
                                                               Self.caption("\(steps.last!)")])])
         advanced.append([NSGridCell.emptyContentView, fps])
 
+        let note = Self.caption("Trials from the rendering review. The first five apply with Surfaces set to Cells.")
+        note.preferredMaxLayoutWidth = 300
+        note.lineBreakMode = .byWordWrapping
+        let experimentList = NSStackView(views: [Self.heading("Trials")] + experimentBoxes + [note])
+        experimentList.orientation = .vertical
+        experimentList.alignment = .leading
+        experimentList.spacing = 8
+        experimentList.setCustomSpacing(12, after: experimentBoxes.last!)
         let restore = { (sel: Selector) in [Self.button("Restore this tab", self, sel)] }
         let pages: [(String, NSView)] = [
             ("General", Self.page(Self.grid(general), restore: restore(#selector(restoreGeneral)) + all)),
@@ -287,6 +302,7 @@ public final class ConfigureSheet: NSObject {
             ("Tempo", Self.page(Self.grid(tempo, sliders: tempoSliders), restore: restore(#selector(restoreTempo)))),
             ("Advanced", Self.page(Self.grid(advanced, sliders: [(fpsLabel, targetFPS)]),
                                    restore: restore(#selector(restoreAdvanced)))),
+            ("Experiments", Self.page(experimentList, restore: restore(#selector(restoreExperiments)))),
         ]
         tabBar.segmentCount = pages.count
         for (i, (title, _)) in pages.enumerated() { tabBar.setLabel(title, forSegment: i) }
@@ -379,6 +395,9 @@ public final class ConfigureSheet: NSObject {
         targetFPS.doubleValue = Double(PolychoraSettings.targetFPSSteps.firstIndex(of: s.targetFPS)
                                        ?? PolychoraSettings.targetFPSSteps.firstIndex(of: 60)!)
         fps.state = s.showFPS ? .on : .off
+        for (box, path) in zip(experimentBoxes, PolychoraSettings.Experiments.paths) {
+            box.state = s.experiments[keyPath: path] ? .on : .off
+        }
         targetFPSChanged()
         hueChanged()
     }
@@ -415,6 +434,9 @@ public final class ConfigureSheet: NSObject {
         settings.detail = .init(rawValue: detail.indexOfSelectedItem) ?? .medium
         settings.targetFPS = PolychoraSettings.targetFPSSteps[targetFPS.integerValue]
         settings.showFPS = fps.state == .on
+        for (box, path) in zip(experimentBoxes, PolychoraSettings.Experiments.paths) {
+            settings.experiments[keyPath: path] = box.state == .on
+        }
     }
 
     private func loadAdjust() {
@@ -467,6 +489,7 @@ public final class ConfigureSheet: NSObject {
     @objc private func restoreColors() { restore { $0.restoreColors() } }
     @objc private func restoreTempo() { restore { $0.restoreTempo() } }
     @objc private func restoreAdvanced() { restore { $0.restoreAdvanced() } }
+    @objc private func restoreExperiments() { restore { $0.restoreExperiments() } }
     @objc private func restoreAll() { restore { $0.restoreAll() } }
 
     private func close() {

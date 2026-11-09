@@ -71,6 +71,29 @@ public struct PolychoraSettings: Sendable {
         public var label: String { self == .acrylic ? "Acrylic" : "Clear resin" }
     }
 
+    /// Trial switches from the rendering review, each off by default (the Experiments tab).
+    public struct Experiments: Equatable, Sendable {
+        /// Cells mode: the frame outside the highlighted ring keeps about a fifth of its contrast.
+        public var dimContext = false
+        /// Cells shrunk to 95% about their 4D centroids, leaving narrow gaps (not exact geometry).
+        public var insetCells = false
+        /// A broad highlight laps the ring in cell order, once per slot.
+        public var travellingHighlight = false
+        /// Ring hand-over in stages (old volume out, then new in; edges overlap briefly) instead of a cross-fade.
+        public var stagedHandover = false
+        /// Cells facing the eye in 4D, which perspective projects around the others, lose most of their body.
+        public var attenuateEnclosing = false
+        /// One-segment tubes when the projection is pure perspective (edges are straight there).
+        public var straightTubes = false
+
+        public init() {}
+
+        public static let keys = ["dimContext", "insetCells", "travellingHighlight", "stagedHandover",
+                           "attenuateEnclosing", "straightTubes"]
+        public static let paths: [WritableKeyPath<Experiments, Bool>] = [\.dimContext, \.insetCells, \.travellingHighlight,
+                                                                  \.stagedHandover, \.attenuateEnclosing, \.straightTubes]
+    }
+
     /// Tessellation density of faces and cells, relative to the default.
     public enum Detail: Int, CaseIterable, Sendable {
         case low, medium, high
@@ -143,6 +166,10 @@ public struct PolychoraSettings: Sendable {
     /// Frame rate requested from the display link; the display's refresh rate caps it.
     public var targetFPS = 60
     public var showFPS = false
+
+    // MARK: Experiments
+
+    public var experiments = Experiments()
 
     /// Range of the speed and surface multipliers; the options sheet maps them onto log2-scaled sliders.
     public static let speedRange: ClosedRange<Double> = 0.25...4
@@ -234,8 +261,10 @@ public struct PolychoraSettings: Sendable {
         (msaa, hdr, detail, targetFPS, showFPS) = (d.msaa, d.hdr, d.detail, d.targetFPS, d.showFPS)
     }
 
+    public mutating func restoreExperiments() { experiments = Experiments() }
+
     public mutating func restoreAll() {
-        restoreGeneral(); restoreColors(); restoreTempo(); restoreAdvanced()
+        restoreGeneral(); restoreColors(); restoreTempo(); restoreAdvanced(); restoreExperiments()
     }
 
     // MARK: Persistence
@@ -247,7 +276,7 @@ public struct PolychoraSettings: Sendable {
         static let surfaces = "surfaces", pan = "panSpeed", targetFPS = "targetFPS"
         static let modes = "polytopeModes", hues = "hues", disco = "disco", frameColored = "frameColored"
         static let surfaceAdjust = "surfaceAdjust", msaa = "msaa", hdr = "hdr", detail = "detail"
-        static let cellMaterial = "cellMaterial"
+        static let cellMaterial = "cellMaterial", experiments = "experiments"
         /// Read for migration from 1.0 only.
         static let legacyFly = "flyThrough", legacyFrameColors = "frameColors"
     }
@@ -291,6 +320,9 @@ public struct PolychoraSettings: Sendable {
         if let v = d.object(forKey: Key.msaa) as? Int, msaaSteps.contains(v) { s.msaa = v }
         if let v = d.object(forKey: Key.hdr) as? Bool { s.hdr = v }
         if let v = d.object(forKey: Key.detail) as? Int, let f = Detail(rawValue: v) { s.detail = f }
+        if let v = d.dictionary(forKey: Key.experiments) as? [String: Bool] {
+            for (k, path) in zip(Experiments.keys, Experiments.paths) { if let b = v[k] { s.experiments[keyPath: path] = b } }
+        }
         return s
     }
 
@@ -318,6 +350,8 @@ public struct PolychoraSettings: Sendable {
         d.set(msaa, forKey: Key.msaa)
         d.set(hdr, forKey: Key.hdr)
         d.set(detail.rawValue, forKey: Key.detail)
+        d.set(Dictionary(uniqueKeysWithValues: zip(Experiments.keys, Experiments.paths.map { experiments[keyPath: $0] })),
+              forKey: Key.experiments)
         d.removeObject(forKey: Key.legacyFly)
         d.removeObject(forKey: Key.legacyFrameColors)
         d.synchronize()

@@ -30,8 +30,20 @@ struct Uniforms {
     float4 cellColor;   // rgb, opacity (only the highlighted Hopf ring is drawn)
     float4 cells;       // highlight phase, highlight groups, hand-over start (fraction of a slot), optical density multiplier
     float4 disco;       // on (0/1), hue drift (degrees), face OKLCH L, face OKLCH C
-    float4 discoCell;   // cell OKLCH L, cell OKLCH C, signature hue (degrees)
+    float4 discoCell;   // cell OKLCH L, cell OKLCH C, signature hue (degrees), cell material (0 acrylic, 1 resin)
+    float4 selection;   // ring A, ring B, volume weight of A, of B (the highlighted rings)
+    float4 selectionEdges;  // edge weight of A, of B, dim unselected frame (0/1), travelling highlight (0/1)
+    float4 experiment;  // cell inset scale (1: exact), attenuate enclosing cells (0/1)
 };
+
+// Weight of the highlighted rings among those in `mask` (bit g: ring g).
+static float selectedWeight(float maskBits, constant Uniforms& u) {
+    uint mask = as_type<uint>(maskBits);
+    float w = 0.0;
+    if ((mask >> uint(u.selection.x)) & 1u) w += u.selectionEdges.x;
+    if ((mask >> uint(u.selection.y)) & 1u) w += u.selectionEdges.y;
+    return saturate(w);
+}
 
 // OKLCH to linear sRGB, clamped to the gamut (as `oklch` in Theme.swift).
 static float3 oklch(float L, float C, float hDegrees) {
@@ -79,6 +91,7 @@ struct VOut {
     float lambda;
     float4 obj;         // unrotated 4D position, so the dissolve pattern stays attached to the polytope
     float coverage;     // < 1 for tubes/spheres thinner than the pixel floor (alpha-to-coverage)
+    float selected [[flat]];    // belongs to a highlighted ring's cells (dims the rest when enabled)
 };
 
 // Thin far tubes alias under MSAA. Floor the radius at `minPx` pixels and report the true
@@ -255,6 +268,7 @@ vertex VOut edge_vs(uint vid [[vertex_id]], uint iid [[instance_id]],
     o.world = world;
     o.normal = n;
     o.color = ringColor(e.info.x, u.style.x, u.edgeColor.xyz, u);
+    o.selected = selectedWeight(e.info.y, u);
     o.valid = c.valid * c0.valid * c1.valid;
     o.lambda = c.lambda;
     o.obj = mix(e.a, e.b, tv.x);
@@ -278,6 +292,7 @@ vertex VOut vertex_vs(uint vid [[vertex_id]], uint iid [[instance_id]],
     o.world = world;
     o.normal = n;
     o.color = ringColor(v.info.x, u.style.x, u.vertexColor.xyz, u);
+    o.selected = selectedWeight(v.info.y, u);
     o.valid = c.valid;
     o.lambda = c.lambda;
     o.obj = v.a;
@@ -322,7 +337,13 @@ fragment float4 opaque_fs(VOut in [[stage_in]], constant Uniforms& u [[buffer(0)
     if (in.valid < 0.999 || in.lambda > u.pole.z) discard_fragment();
     float glow = dissolve(in.obj, 0.0, u);
     float3 c = metalShade(in.color, normalize(in.normal), in.world, u);
-    return float4(toneCeiling(applyFog(ember(c, glow, u), in.world, in.lambda, u), u), in.coverage);
+    c = toneCeiling(applyFog(ember(c, glow, u), in.world, in.lambda, u), u);
+    if (u.selectionEdges.z > 0.5) {
+        // Unselected frame keeps about a fifth of its contrast against the background behind it.
+        float3 bg = mix(u.bgTop.rgb, u.bgBottom.rgb, saturate(in.position.y / u.viewport.y));
+        c = mix(bg, c, mix(0.2, 1.0, in.selected));
+    }
+    return float4(c, in.coverage);
 }
 
 // MARK: Faces (subdivided triangles, curved onto S³ by the blend)
@@ -440,8 +461,6 @@ fragment OITOut face_fs(FaceOut in [[stage_in]], constant Uniforms& u [[buffer(0
 
 // MARK: Cells (acrylic in perspective, jelly in stereographic)
 
-// Each cell's size as a fraction of its full size about its centroid (1: cells meet at shared faces).
-constant float kCellScale = 1.0;
 
 struct CellOut {
     float4 position [[position]];
@@ -457,6 +476,7 @@ struct CellOut {
     float presence [[flat]];    // fades cells whose centroid nears the pole (they would engulf the view)
     float3 outward;             // projected direction leaving the cell, from its 4D geometry
     float cellID [[flat]];
+    float enclosing [[flat]];   // 1 for cells facing the eye in 4D, which perspective projects around the rest
 };
 
 vertex CellOut cell_vs(uint vid [[vertex_id]], uint iid [[instance_id]],
@@ -468,8 +488,10 @@ vertex CellOut cell_vs(uint vid [[vertex_id]], uint iid [[instance_id]],
     Instance f = inst[iid];
     int cell = int(f.info.y + 0.5);
     float4 c0 = centroids[cell];
-    float4 anchor = c0 + kCellScale * (anchors[cell] - c0);
-    float4 oa = c0 + kCellScale * (f.a - c0), ob = c0 + kCellScale * (f.b - c0), oc = c0 + kCellScale * (f.c - c0);
+    // Inset exhibit: cells shrunk about their own 4D centroid (1: exact, cells meet at shared faces).
+    float inset = u.experiment.x;
+    float4 anchor = c0 + inset * (anchors[cell] - c0);
+    float4 oa = c0 + inset * (f.a - c0), ob = c0 + inset * (f.b - c0), oc = c0 + inset * (f.c - c0);
 
     float2 bc = tmpl[vid];
     float4 a = u.rot4 * oa, b = u.rot4 * ob, c = u.rot4 * oc;
@@ -480,11 +502,14 @@ vertex CellOut cell_vs(uint vid [[vertex_id]], uint iid [[instance_id]],
     Projected qv = project4(p + h * (c - a), u);
     Projected pc = project4(u.rot4 * c0, u);
 
-    // Highlight: group floor(phase) hands over to the next from the hand-over start to the end of its slot.
-    float n = u.cells.y, g = f.info.x;
-    float current = floor(u.cells.x), next = fmod(current + 1.0, n);
-    float k = smoothstep(u.cells.z, 1.0, fract(u.cells.x));
-    float active = (abs(g - current) < 0.5 ? 1.0 - k : 0.0) + (abs(g - next) < 0.5 ? k : 0.0);
+    // Highlight weights of the two rings in play (see `Renderer.selection`).
+    float g = f.info.x;
+    float active = (abs(g - u.selection.x) < 0.5 ? u.selection.z : 0.0) + (abs(g - u.selection.y) < 0.5 ? u.selection.w : 0.0);
+    if (u.selectionEdges.w > 0.5) {
+        // Travelling highlight: one broad bump laps the ring (cells in cycle order, info.z) once per slot.
+        float d = abs(fract(f.info.z - fract(u.cells.x) + 0.5) - 0.5);
+        active *= mix(0.45, 1.0, exp(-pow(d / 0.16, 2.0)));
+    }
 
     CellOut o;
     o.position = u.viewProj * float4(q.p, 1.0);
@@ -502,6 +527,8 @@ vertex CellOut cell_vs(uint vid [[vertex_id]], uint iid [[instance_id]],
     o.outward = project4(p + h * (p - u.rot4 * c0), u).p - q.p;
     o.cellID = float(cell);
     o.presence = 1.0 - smoothstep(2.5, 5.0, pc.lambda);
+    float4 rc = u.rot4 * c0;
+    o.enclosing = u.experiment.y * (1.0 - u.proj.y) * smoothstep(0.6, 0.85, rc.w / max(length(rc), 1e-6));
     return o;
 }
 
@@ -592,7 +619,9 @@ fragment OITOut cell_fs(CellOut in [[stage_in]], constant Uniforms& u [[buffer(0
     float3 lJelly = (0.03 + 0.97 * schlick) * 0.4 * env
                   + pow(saturate(dot(n, H)), 24.0) * 0.4 * u.style.z * highlightGain(u);
 
-    float alpha = denser(mix(aAcrylic, aJelly, t), u.cells.w);
+    // Enclosing cells lose most of their body, keeping their reflections.
+    float bodyScale = 1.0 - 0.8 * in.enclosing;
+    float alpha = denser(mix(aAcrylic, aJelly, t), u.cells.w) * bodyScale;
     float3 c = mix(cAcrylic, cJelly, t) + mix(lAcrylic, lJelly, t) / max(alpha, 1e-3);
 
     if (u.discoCell.w > 0.5) {
@@ -608,7 +637,7 @@ fragment OITOut cell_fs(CellOut in [[stage_in]], constant Uniforms& u [[buffer(0
         float fresnel = 0.04 + 0.96 * schlick;
         // Studio lights are far brighter than the surroundings, so they show even at face-on reflectance.
         float3 refl = fresnel * (0.5 * env + (9.0 * box + 12.0 * strip) * highlightGain(u));
-        float body = denser(0.08 + 0.7 * (1.0 - exp(-1.6 * tau)), u.cells.w);
+        float body = denser(0.08 + 0.7 * (1.0 - exp(-1.6 * tau)), u.cells.w) * bodyScale;
         float lum = dot(refl, float3(0.2126, 0.7152, 0.0722));
         alpha = saturate(body + 0.6 * lum);
         c = (in.color * (0.85 + 0.15 * hemi) * body + refl) / max(alpha, 1e-3);

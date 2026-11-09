@@ -24,6 +24,15 @@ func argument(_ name: String) -> String? {
     return a[i + 1]
 }
 
+/// --exp dimContext,insetCells,…: experiment switches by name (PolychoraSettings.Experiments.keys).
+func applyExperiments(_ renderer: Renderer) {
+    for name in (argument("--exp") ?? "").split(separator: ",") {
+        if let i = PolychoraSettings.Experiments.keys.firstIndex(of: String(name)) {
+            renderer.experiments[keyPath: PolychoraSettings.Experiments.paths[i]] = true
+        }
+    }
+}
+
 // GPU time per frame by mode, at a drawable size (default: the built-in display) with 4× MSAA.
 //   PolychoraPreview --bench [--size 3456x2234] [--frames 240] [--samples 4]
 if CommandLine.arguments.contains("--bench") {
@@ -31,6 +40,7 @@ if CommandLine.arguments.contains("--bench") {
     let frames = Int(argument("--frames") ?? "240") ?? 240
     let samples = Int(argument("--samples") ?? "4") ?? 4
     let renderer = try Renderer(device: MTLCreateSystemDefaultDevice()!, sampleCount: samples, shaderSource: loadShader)
+    applyExperiments(renderer)
     print("kind  proj    surfaces  median ms  p90 ms")
     for kind in [PolytopeKind.cell120, .cell600] {
         for stereo in [0.0, 1.0] {
@@ -97,11 +107,14 @@ if let out = argument("--snapshot") {
     if argument("--frame") == "signature" { renderer.frameColored = true }
     renderer.disco = CommandLine.arguments.contains("--disco")
     if argument("--cell-material") == "resin" { renderer.cellMaterial = .resin }
+    applyExperiments(renderer)
     renderer.surfaceAdjust = .init(intensity: Double(argument("--intensity") ?? "1") ?? 1,
                                    opacity: Double(argument("--opacity") ?? "1") ?? 1)
     if let d = argument("--detail").flatMap(Int.init).flatMap(PolychoraSettings.Detail.init) { renderer.detail = d }
     let show = Slideshow(settings: settings, randomStart: false)
     show.seek(timeline: 10, rotation: time)
+    // --highlight seconds on the ring-highlight clock (6 s per ring; the hand-over is the last 2 s).
+    if let h = argument("--highlight").flatMap(Double.init) { show.seek(timeline: 10, rotation: time, highlight: h) }
     show.overrideStereo(Double(argument("--stereo") ?? "0") ?? 0)
     show.overrideCamera(approach: Double(argument("--approach") ?? "0") ?? 0,
                         yaw: (Double(argument("--yaw") ?? "0") ?? 0) * .pi / 180)

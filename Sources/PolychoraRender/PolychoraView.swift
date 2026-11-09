@@ -31,6 +31,7 @@ public final class PolychoraView: NSView, MTKViewDelegate {
             renderer.surfaceAdjust = newValue.adjust(for: renderer.theme.name)
             renderer.disco = newValue.disco
             renderer.cellMaterial = newValue.cellMaterial
+            renderer.experiments = newValue.experiments
             renderer.detail = newValue.detail
             if !isPreview { configureOutput(samples: newValue.msaa, hdr: newValue.hdr) }
             overlay.theme = renderer.theme

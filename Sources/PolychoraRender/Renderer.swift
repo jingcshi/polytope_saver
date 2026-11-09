@@ -184,7 +184,7 @@ public final class Renderer {
         depthRead = depthState(.less, write: false)
         depthOff = depthState(.always, write: false)
 
-        tube = Self.mesh(device, Meshes.tube(segments: 4, sides: 10))
+        tube = Self.mesh(device, Meshes.tube(segments: 32, sides: 10))
         straightTube = Self.mesh(device, Meshes.tube(segments: 4, sides: 10))
         sphere = Self.mesh(device, Meshes.sphere(subdivisions: 2))
 

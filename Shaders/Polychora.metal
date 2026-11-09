@@ -594,6 +594,25 @@ fragment OITOut cell_fs(CellOut in [[stage_in]], constant Uniforms& u [[buffer(0
 
     float alpha = denser(mix(aAcrylic, aJelly, t), u.cells.w);
     float3 c = mix(cAcrylic, cJelly, t) + mix(lAcrylic, lJelly, t) / max(alpha, 1e-3);
+
+    if (u.discoCell.w > 0.5) {
+        // Clear resin (experiment): an unlit tint whose density follows the thickness, mostly
+        // see-through, articulated by reflections of two studio lights (a broad softbox above left,
+        // a narrow strip to the right) that differ between neighbouring facets. Same in both projections.
+        float3 R = reflect(-V, n);
+        float az = atan2(R.x, R.z), el = asin(clamp(R.y, -1.0, 1.0));
+        float box = smoothstep(-0.95, -0.88, az) * (1.0 - smoothstep(-0.25, -0.18, az))
+                  * smoothstep(0.30, 0.38, el) * (1.0 - smoothstep(0.85, 0.92, el));
+        float strip = smoothstep(0.50, 0.53, az) * (1.0 - smoothstep(0.58, 0.61, az))
+                    * smoothstep(-0.35, -0.25, el) * (1.0 - smoothstep(0.85, 0.95, el));
+        float fresnel = 0.04 + 0.96 * schlick;
+        // Studio lights are far brighter than the surroundings, so they show even at face-on reflectance.
+        float3 refl = fresnel * (0.5 * env + (9.0 * box + 12.0 * strip) * highlightGain(u));
+        float body = denser(0.08 + 0.7 * (1.0 - exp(-1.6 * tau)), u.cells.w);
+        float lum = dot(refl, float3(0.2126, 0.7152, 0.0722));
+        alpha = saturate(body + 0.6 * lum);
+        c = (in.color * (0.85 + 0.15 * hemi) * body + refl) / max(alpha, 1e-3);
+    }
     alpha *= in.opacity * smoothstep(u.fog.y, u.fog.z, dist) * poleVisibility(in.lambda, u) * in.presence;
     c = toneCeiling(applyFog(ember(c, glow, u), in.world, in.lambda, u), u);
     alpha = mix(alpha, 0.5, glow);

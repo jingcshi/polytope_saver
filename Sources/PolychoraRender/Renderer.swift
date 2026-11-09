@@ -71,6 +71,7 @@ public final class Renderer {
     /// Chroma and optical density multipliers for faces and cells.
     public var surfaceAdjust = PolychoraSettings.SurfaceAdjust()
     public var disco = false
+    public var cellMaterial: PolychoraSettings.CellMaterial = .acrylic
     /// Disco hues turn by this many degrees per second of highlight-clock time.
     static let discoDrift = 6.0
     public var detail: PolychoraSettings.Detail = .medium {
@@ -410,7 +411,7 @@ public final class Renderer {
                     Float(m.highlightGroups), Float(Slideshow.highlightHandoverStart), density],
             // Themes keep face chroma low for one tint; a mosaic of hues needs more to tell them apart.
             disco: [disco ? 1 : 0, drift, t.signature.faceL, max(t.signature.faceC, 0.12) * intensity],
-            discoCell: [t.cells.L, t.cells.C * intensity, hue, 0])
+            discoCell: [t.cells.L, t.cells.C * intensity, hue, cellMaterial == .resin ? 1 : 0])
     }
 
     public func encode(_ frame: FrameState, pass: MTLRenderPassDescriptor, size: CGSize,

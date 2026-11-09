@@ -96,6 +96,7 @@ if let out = argument("--snapshot") {
     }
     if argument("--frame") == "signature" { renderer.frameColored = true }
     renderer.disco = CommandLine.arguments.contains("--disco")
+    if argument("--cell-material") == "resin" { renderer.cellMaterial = .resin }
     renderer.surfaceAdjust = .init(intensity: Double(argument("--intensity") ?? "1") ?? 1,
                                    opacity: Double(argument("--opacity") ?? "1") ?? 1)
     if let d = argument("--detail").flatMap(Int.init).flatMap(PolychoraSettings.Detail.init) { renderer.detail = d }

@@ -22,7 +22,8 @@
     - Rings: the 16- and 600-cell "rings" were rotation orbits with no face contact (0 in-ring neighbours per cell). `faceRings` now merges whole orbits into single face-connected cycles: 16-cell 2×8, 600-cell 20×30; 8-, 24-, 120-cell unchanged (`RingTests`).
     - Thickness: back faces carry cell IDs (no borrowing another cell's exit where projected cells nest), ignore the frame's depth (no sphere fallback under tubes), cell size = 4D circumradius × magnification (vertex-order invariant), outward normals from a 4D step away from the centroid.
     - Solid cells tried and dropped. Clear resin is an experiment behind General → Cells.
-    - Not adopted yet: context dimming, inset cells, travelling highlight, staged hand-over, enclosing-cell attenuation, perspective tube tessellation.
+    - Trial round: shipped context dimming (per-theme strength, released for fly-throughs), staged hand-over, enclosing-cell attenuation and 4-segment perspective tubes; travelling highlight dropped; inset cells left on the Experiments tab. Ring speed added to Tempo.
+- [ ] Occasional flicker in Cells mode, apparently when projected cells cross each other on screen (WBOIT weights or back-face matching?).
 - [ ] Reply to issue #1 (motion vs. rotation speed; new colour options).
 - [ ] When more polytopes ship: show the tree (replacing Fly-through), and expose family hue ranges rather than one slider per leaf.
 - [ ] Next release: update INSTALL.md's options table for the tabbed sheet.

@@ -54,6 +54,7 @@ public final class ConfigureSheet: NSObject {
     private let pan = ConfigureSheet.logSlider()
     private let motion = ConfigureSheet.logSlider()
     private let rotation = ConfigureSheet.logSlider()
+    private let ringSpeed = ConfigureSheet.logSlider()
 
     // Advanced
     private let msaa = NSPopUpButton()
@@ -65,9 +66,7 @@ public final class ConfigureSheet: NSObject {
 
     // Experiments, in `PolychoraSettings.Experiments.paths` order.
     private let experimentBoxes = [
-        "Dim the frame outside the highlighted ring", "Inset cells (95%, not exact geometry)",
-        "Travelling highlight along the ring", "Staged ring hand-over",
-        "Attenuate enclosing cells (perspective)", "Straight tubes in perspective",
+        "Inset cells (95%, not exact geometry)",
     ].map { NSButton(checkboxWithTitle: $0, target: nil, action: nil) }
 
     // MARK: Controls
@@ -259,11 +258,14 @@ public final class ConfigureSheet: NSObject {
         var tempo: [[NSView]] = []
         var tempoSliders: [(NSTextField, NSView)] = []
         for (title, slider) in [("Animation speed:", animation), ("Pan speed:", pan), ("Motion speed:", motion),
-                                ("Rotation speed:", rotation)] {
+                                ("Rotation speed:", rotation), ("Ring speed:", ringSpeed)] {
             let label = NSTextField(labelWithString: title)
             tempoSliders.append((label, slider))
             tempo.append([label, Self.captioned(slider)])
         }
+
+        ringSpeed.toolTip = "How quickly the cell highlight moves on to the next Hopf ring. The hand-over itself always takes 2 seconds."
+        tempoSliders.last!.0.toolTip = ringSpeed.toolTip
 
         let fpsLabel = NSTextField(labelWithString: "Target frame rate:")
         let steps = PolychoraSettings.targetFPSSteps
@@ -287,7 +289,7 @@ public final class ConfigureSheet: NSObject {
                                                               Self.caption("\(steps.last!)")])])
         advanced.append([NSGridCell.emptyContentView, fps])
 
-        let note = Self.caption("Trials from the rendering review. The first five apply with Surfaces set to Cells.")
+        let note = Self.caption("Trials from the rendering review, applying with Surfaces set to Cells.")
         note.preferredMaxLayoutWidth = 300
         note.lineBreakMode = .byWordWrapping
         let experimentList = NSStackView(views: [Self.heading("Trials")] + experimentBoxes + [note])
@@ -388,6 +390,7 @@ public final class ConfigureSheet: NSObject {
         pan.doubleValue = log2(s.panSpeed)
         motion.doubleValue = log2(s.motionSpeed)
         rotation.doubleValue = log2(s.speed)
+        ringSpeed.doubleValue = log2(s.ringSpeed)
 
         msaa.selectItem(at: PolychoraSettings.msaaSteps.firstIndex(of: s.msaa) ?? 2)
         hdr.state = s.hdr ? .on : .off
@@ -428,6 +431,7 @@ public final class ConfigureSheet: NSObject {
         settings.panSpeed = Self.multiplier(of: pan)
         settings.motionSpeed = Self.multiplier(of: motion)
         settings.speed = Self.multiplier(of: rotation)
+        settings.ringSpeed = Self.multiplier(of: ringSpeed)
 
         settings.msaa = PolychoraSettings.msaaSteps[max(msaa.indexOfSelectedItem, 0)]
         settings.hdr = hdr.state == .on

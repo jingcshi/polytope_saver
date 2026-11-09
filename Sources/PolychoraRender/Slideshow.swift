@@ -19,6 +19,12 @@ public struct FrameState {
     /// the fraction drives the hand-over to the next. Advances only while the polytope rotates,
     /// independent of the speed dials.
     public var highlight: Double = 0
+    /// Seconds per highlight slot, and the fraction of a slot at which the hand-over to the next ring starts.
+    public var highlightSlotSeconds: Double = Slideshow.highlightSeconds(ringSpeed: 1)
+    public var highlightHandoverStart: Double = Slideshow.handoverStart(ringSpeed: 1)
+    /// How far the frame outside the highlighted ring is dimmed (Cells mode): 1 while viewing, 0 through
+    /// a fly-through. Released during the spin-down before it, restored during the morph (or spin-up) after.
+    public var focus: Double = 1
 
     /// What the phase indicator shows; changes on events (spin-down done, withdraw done, morph start)
     /// rather than tracking the numbers.
@@ -71,12 +77,16 @@ public final class Slideshow {
     }
     /// Seconds for the natural rotation to advance by one symmetry period at speed 1.
     public let periodSeconds = 15.0
-    /// Seconds each Hopf ring (or 5-cell cell) stays highlighted.
-    public static let highlightSeconds = 6.0
-    /// The last seconds of each slot, during which the next ring fades in as this one fades out.
+    /// The last seconds of each highlight slot, during which the ring hands over to the next.
     public static let highlightHandoverSeconds = 2.0
-    /// Fraction of a slot at which the hand-over starts.
-    static var highlightHandoverStart: Double { 1 - highlightHandoverSeconds / highlightSeconds }
+    /// Seconds each Hopf ring (or 5-cell cell) is highlighted, hand-over included: 6 s at ring speed 1,
+    /// the time before the hand-over scaling by 1 / ringSpeed.
+    public static func highlightSeconds(ringSpeed: Double) -> Double {
+        highlightHandoverSeconds + 4 / max(ringSpeed, 0.01)
+    }
+    static func handoverStart(ringSpeed: Double) -> Double {
+        1 - highlightHandoverSeconds / highlightSeconds(ringSpeed: ringSpeed)
+    }
 
     private(set) public var timelineTime: Double = 0
     private(set) public var rotationTime: Double = 0
@@ -131,7 +141,7 @@ public final class Slideshow {
     private func segmentLength(_ kind: PolytopeKind) -> Double { phases(kind).reduce(0) { $0 + $1.duration } }
 
     private struct Sample {
-        var spin = 1.0, stereo = 0.0, fade = 1.0, approach = 0.0, yaw = 0.0
+        var spin = 1.0, stereo = 0.0, fade = 1.0, approach = 0.0, yaw = 0.0, focus = 1.0
         var stage = FrameState.Stage.view
     }
 
@@ -160,6 +170,11 @@ public final class Slideshow {
                 s.stereo = ph.stereo
                 s.stage = ph.kind == .fly && local < dur.spin ? stage : Self.stage(after: ph.kind, from: stage)
                 s.spin = rampUp((tau - spinStart) / dur.spin)
+                // After a fly-through the dimming returns over the morph, or over the spin-up otherwise.
+                if i > 0, list[i - 1].kind == .fly {
+                    s.focus = ph.kind == .morph ? smoothstep(0, ph.duration, local)
+                            : ph.kind == .fadeOut ? 0 : smoothstep(0, dur.spin, local)
+                }
                 switch ph.kind {
                 case .fadeIn:
                     s.fade = smoothstep(0, ph.duration, local)
@@ -173,6 +188,7 @@ public final class Slideshow {
                 case .fly:
                     let d = dur.spin, a = dur.approach, pano = dur.panorama, w = dur.withdraw
                     s.spin = rampDown(local / d)
+                    s.focus = 1 - smoothstep(0, d, local)
                     if local < d {
                         break
                     } else if local < d + a {
@@ -251,7 +267,10 @@ public final class Slideshow {
                           approach: cameraOverride?.approach ?? s.approach,
                           yaw: cameraOverride?.yaw ?? s.yaw,
                           stage: stereoOverride == nil ? s.stage : .view,
-                          highlight: highlightTime / Self.highlightSeconds)
+                          highlight: highlightTime / Self.highlightSeconds(ringSpeed: settings.ringSpeed),
+                          highlightSlotSeconds: Self.highlightSeconds(ringSpeed: settings.ringSpeed),
+                          highlightHandoverStart: Self.handoverStart(ringSpeed: settings.ringSpeed),
+                          focus: stereoOverride == nil ? s.focus : 1)
     }
 }
 

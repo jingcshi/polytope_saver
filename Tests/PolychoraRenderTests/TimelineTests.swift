@@ -36,6 +36,29 @@ import PolytopeKit
         }
     }
 
+    /// The frame un-dims over the spin-down into a fly-through, stays lit through it, and re-dims over the morph.
+    @Test func focusReleasesForFlyThrough() {
+        var s = PolychoraSettings()
+        s.polytope = .cell5
+        s.projection = .alternate
+        s.flyThrough = .all
+        let show = Slideshow(settings: s, randomStart: false)
+        let expected: [(Double, Double)] = [(20, 1), (61.5, 1), (62.5, 0.5), (63.5, 0), (100, 0),
+                                            (117.5, 0), (120, 0.5), (122.5, 1), (150, 1)]
+        for (t, focus) in expected {
+            show.seek(timeline: t, rotation: 0)
+            #expect(abs(show.frame().focus - focus) < 1e-9, "t = \(t)")
+        }
+    }
+
+    /// Ring speed scales only the time before the fixed 2 s hand-over.
+    @Test func ringSpeedKeepsHandoverLength() {
+        for (speed, slot) in [(1.0, 6.0), (2.0, 4.0), (0.5, 10.0)] {
+            #expect(abs(Slideshow.highlightSeconds(ringSpeed: speed) - slot) < 1e-12)
+            #expect(abs((1 - Slideshow.handoverStart(ringSpeed: speed)) * slot - 2) < 1e-12)
+        }
+    }
+
     /// Rotation and the cell highlight clock stop for the whole camera move; the camera returns to rest.
     @Test func flyThroughFreezesRotation() {
         var s = PolychoraSettings()

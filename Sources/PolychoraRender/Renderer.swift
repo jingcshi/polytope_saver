@@ -314,21 +314,6 @@ public final class Renderer {
                 edgeMask[i] |= 1 << g
             }
         }
-        // Position of each cell along its ring's cycle, as a fraction of the ring (0 for single cells).
-        var neighbours = [Set<Int>](repeating: [], count: p.cells.count)
-        for fc in p.faceCells { neighbours[fc.x].insert(fc.y); neighbours[fc.y].insert(fc.x) }
-        var cyclePosition = [Float](repeating: 0, count: p.cells.count)
-        for cells in groupCells where cells.count > 2 {
-            let members = Set(cells)
-            var order = [cells[0]], prev = -1
-            while order.count < cells.count,
-                  let next = neighbours[order.last!].intersection(members).subtracting([prev]).subtracting(order).min() {
-                prev = order.last!
-                order.append(next)
-            }
-            for (i, c) in order.enumerated() { cyclePosition[c] = Float(i) / Float(cells.count) }
-        }
-
         let edges = p.edges.enumerated().map { i, e -> Instance in
             let r = p.vertexRing[e.x]
             let onRing = !singleRing && r == p.vertexRing[e.y]
@@ -358,7 +343,7 @@ public final class Renderer {
                 for k in 1..<(face.count - 1) {
                     groups[group].append(Instance(a: f4(p.vertices[face[0]]), b: f4(p.vertices[face[k]]),
                                                   c: f4(p.vertices[face[k + 1]]),
-                                                  info: [Float(group), Float(cell), cyclePosition[cell], 0]))
+                                                  info: [Float(group), Float(cell), 0, 0]))
                 }
             }
         }
@@ -417,7 +402,7 @@ public final class Renderer {
         // Joints take the tube colour too, so the frame stays one casting.
         let metal = frameColored ? colors.edge : t.edge
         let sel = selection(frame, m)
-        let drift = Float((frame.highlight * Slideshow.highlightSeconds * Self.discoDrift).truncatingRemainder(dividingBy: 360))
+        let drift = Float((frame.highlight * frame.highlightSlotSeconds * Self.discoDrift).truncatingRemainder(dividingBy: 360))
         func c(_ v: SIMD3<Float>) -> SIMD4<Float> { SIMD4<Float>(v, 1) }
         // EDR: highlights roll off towards min(theme peak, display headroom); the highlight gain only
         // applies to the extent the display has headroom, so SDR output is unchanged.
@@ -448,30 +433,25 @@ public final class Renderer {
             cellColor: t.cellColor(hue: hue, intensity: intensity),
             // Phase wrapped per group cycle to keep float precision over long sessions.
             cells: [Float(frame.highlight.truncatingRemainder(dividingBy: Double(m.highlightGroups))),
-                    Float(m.highlightGroups), Float(Slideshow.highlightHandoverStart), density],
+                    Float(m.highlightGroups), Float(frame.highlightHandoverStart), density],
             // Themes keep face chroma low for one tint; a mosaic of hues needs more to tell them apart.
             disco: [disco ? 1 : 0, drift, t.signature.faceL, max(t.signature.faceC, 0.12) * intensity],
             discoCell: [t.cells.L, t.cells.C * intensity, hue, cellMaterial == .resin ? 1 : 0],
             selection: [Float(sel.a), Float(sel.b), sel.volume.a, sel.volume.b],
-            selectionEdges: [sel.edges.a, sel.edges.b, experiments.dimContext && surfaces == .cells ? 1 : 0,
-                             experiments.travellingHighlight ? 1 : 0],
-            experiment: [experiments.insetCells ? 0.95 : 1, experiments.attenuateEnclosing ? 1 : 0, 0, 0])
+            selectionEdges: [sel.edges.a, sel.edges.b, surfaces == .cells ? Float(frame.focus) : 0, t.dimmedContrast],
+            experiment: [experiments.insetCells ? 0.95 : 1, 1, 0, 0])
     }
 
     /// The highlighted ring and, during the hand-over, the next one (b == a otherwise), with the weights of
-    /// their cell volumes and of their edges. Cross-fade: both follow one smoothstep. Staged: the old volume
-    /// fades out before the new one fades in, while the edges cross over in the gap between them.
+    /// their cell volumes and of their edges. Staged, so two rings never crowd the view at once: the old
+    /// volume fades out before the new one fades in, while the edges cross over in the gap between them.
     private func selection(_ frame: FrameState, _ m: Model)
         -> (a: Int, b: Int, volume: (a: Float, b: Float), edges: (a: Float, b: Float)) {
         let n = m.highlightGroups
         let phase = frame.highlight.truncatingRemainder(dividingBy: Double(n))
         let a = Int(phase), b = (a + 1) % n
-        let start = Slideshow.highlightHandoverStart, f = phase - Double(a)
+        let start = frame.highlightHandoverStart, f = phase - Double(a)
         guard f > start, n > 1 else { return (a, a, (1, 0), (1, 0)) }
-        if !experiments.stagedHandover {
-            let k = Float(smoothstep(start, 1, f))
-            return (a, b, (1 - k, k), (1 - k, k))
-        }
         let s = (f - start) / (1 - start)
         return (a, b, (Float(1 - smoothstep(0, 0.45, s)), Float(smoothstep(0.55, 1, s))),
                 // Edges overlap through the gap between the volumes, so a ring stays marked throughout.
@@ -511,7 +491,7 @@ public final class Renderer {
         opaque.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         opaque.setDepthStencilState(depthWrite)
         opaque.setRenderPipelineState(p.edge)
-        let straight = experiments.straightTubes && frame.stereo == 0
+        let straight = frame.stereo == 0
         draw(opaque, straight ? straightTube : tube, m.edges, count: m.polytope.edges.count)
         opaque.setRenderPipelineState(p.vertex)
         draw(opaque, sphere, m.vertices, count: m.polytope.vertices.count)

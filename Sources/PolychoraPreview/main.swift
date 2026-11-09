@@ -24,7 +24,7 @@ func argument(_ name: String) -> String? {
     return a[i + 1]
 }
 
-/// --exp dimContext,insetCells,…: experiment switches by name (PolychoraSettings.Experiments.keys).
+/// --exp insetCells,…: experiment switches by name (PolychoraSettings.Experiments.keys).
 func applyExperiments(_ renderer: Renderer) {
     for name in (argument("--exp") ?? "").split(separator: ",") {
         if let i = PolychoraSettings.Experiments.keys.firstIndex(of: String(name)) {

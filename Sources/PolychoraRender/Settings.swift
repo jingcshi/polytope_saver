@@ -73,25 +73,13 @@ public struct PolychoraSettings: Sendable {
 
     /// Trial switches from the rendering review, each off by default (the Experiments tab).
     public struct Experiments: Equatable, Sendable {
-        /// Cells mode: the frame outside the highlighted ring keeps about a fifth of its contrast.
-        public var dimContext = false
         /// Cells shrunk to 95% about their 4D centroids, leaving narrow gaps (not exact geometry).
         public var insetCells = false
-        /// A broad highlight laps the ring in cell order, once per slot.
-        public var travellingHighlight = false
-        /// Ring hand-over in stages (old volume out, then new in; edges overlap briefly) instead of a cross-fade.
-        public var stagedHandover = false
-        /// Cells facing the eye in 4D, which perspective projects around the others, lose most of their body.
-        public var attenuateEnclosing = false
-        /// One-segment tubes when the projection is pure perspective (edges are straight there).
-        public var straightTubes = false
 
         public init() {}
 
-        public static let keys = ["dimContext", "insetCells", "travellingHighlight", "stagedHandover",
-                           "attenuateEnclosing", "straightTubes"]
-        public static let paths: [WritableKeyPath<Experiments, Bool>] = [\.dimContext, \.insetCells, \.travellingHighlight,
-                                                                  \.stagedHandover, \.attenuateEnclosing, \.straightTubes]
+        public static let keys = ["insetCells"]
+        public static let paths: [WritableKeyPath<Experiments, Bool>] = [\.insetCells]
     }
 
     /// Tessellation density of faces and cells, relative to the default.
@@ -154,6 +142,8 @@ public struct PolychoraSettings: Sendable {
     public var motionSpeed: Double = 1
     /// Rotation speed ω.
     public var speed: Double = 1
+    /// Hopf-ring highlighting: the time each ring holds before the (fixed 2 s) hand-over scales by 1 / ringSpeed.
+    public var ringSpeed: Double = 1
 
     // MARK: Advanced
 
@@ -253,7 +243,8 @@ public struct PolychoraSettings: Sendable {
 
     public mutating func restoreTempo() {
         let d = Self.defaults
-        (animationSpeed, panSpeed, motionSpeed, speed) = (d.animationSpeed, d.panSpeed, d.motionSpeed, d.speed)
+        (animationSpeed, panSpeed, motionSpeed, speed, ringSpeed) =
+            (d.animationSpeed, d.panSpeed, d.motionSpeed, d.speed, d.ringSpeed)
     }
 
     public mutating func restoreAdvanced() {
@@ -276,7 +267,7 @@ public struct PolychoraSettings: Sendable {
         static let surfaces = "surfaces", pan = "panSpeed", targetFPS = "targetFPS"
         static let modes = "polytopeModes", hues = "hues", disco = "disco", frameColored = "frameColored"
         static let surfaceAdjust = "surfaceAdjust", msaa = "msaa", hdr = "hdr", detail = "detail"
-        static let cellMaterial = "cellMaterial", experiments = "experiments"
+        static let cellMaterial = "cellMaterial", experiments = "experiments", ringSpeed = "ringSpeed"
         /// Read for migration from 1.0 only.
         static let legacyFly = "flyThrough", legacyFrameColors = "frameColors"
     }
@@ -292,6 +283,7 @@ public struct PolychoraSettings: Sendable {
         if let v = d.object(forKey: Key.animation) as? Double { s.animationSpeed = v }
         if let v = d.object(forKey: Key.motion) as? Double { s.motionSpeed = v }
         if let v = d.object(forKey: Key.pan) as? Double { s.panSpeed = v }
+        if let v = d.object(forKey: Key.ringSpeed) as? Double { s.ringSpeed = v }
         if let v = d.object(forKey: Key.surfaces) as? Int, let f = Surfaces(rawValue: v) { s.surfaces = f }
         if let v = d.object(forKey: Key.targetFPS) as? Int, targetFPSSteps.contains(v) { s.targetFPS = v }
 
@@ -337,6 +329,7 @@ public struct PolychoraSettings: Sendable {
         d.set(animationSpeed, forKey: Key.animation)
         d.set(motionSpeed, forKey: Key.motion)
         d.set(panSpeed, forKey: Key.pan)
+        d.set(ringSpeed, forKey: Key.ringSpeed)
         d.set(coloring.rawValue, forKey: Key.coloring)
         d.set(overlayLayout.rawValue, forKey: Key.layout)
         d.set(surfaces.rawValue, forKey: Key.surfaces)

@@ -32,7 +32,7 @@ struct Uniforms {
     float4 disco;       // on (0/1), hue drift (degrees), face OKLCH L, face OKLCH C
     float4 discoCell;   // cell OKLCH L, cell OKLCH C, signature hue (degrees), cell material (0 acrylic, 1 resin)
     float4 selection;   // ring A, ring B, volume weight of A, of B (the highlighted rings)
-    float4 selectionEdges;  // edge weight of A, of B, dim unselected frame (0/1), travelling highlight (0/1)
+    float4 selectionEdges;  // edge weight of A, of B, dimming of the unselected frame (0…1), its kept contrast
     float4 experiment;  // cell inset scale (1: exact), attenuate enclosing cells (0/1)
 };
 
@@ -338,10 +338,12 @@ fragment float4 opaque_fs(VOut in [[stage_in]], constant Uniforms& u [[buffer(0)
     float glow = dissolve(in.obj, 0.0, u);
     float3 c = metalShade(in.color, normalize(in.normal), in.world, u);
     c = toneCeiling(applyFog(ember(c, glow, u), in.world, in.lambda, u), u);
-    if (u.selectionEdges.z > 0.5) {
-        // Unselected frame keeps about a fifth of its contrast against the background behind it.
+    if (u.selectionEdges.z > 0.0) {
+        // The frame outside the highlighted ring recedes towards the background behind it, keeping the
+        // theme's share of its contrast.
         float3 bg = mix(u.bgTop.rgb, u.bgBottom.rgb, saturate(in.position.y / u.viewport.y));
-        c = mix(bg, c, mix(0.2, 1.0, in.selected));
+        float kept = mix(1.0, u.selectionEdges.w, u.selectionEdges.z);
+        c = mix(bg, c, mix(kept, 1.0, in.selected));
     }
     return float4(c, in.coverage);
 }
@@ -505,11 +507,6 @@ vertex CellOut cell_vs(uint vid [[vertex_id]], uint iid [[instance_id]],
     // Highlight weights of the two rings in play (see `Renderer.selection`).
     float g = f.info.x;
     float active = (abs(g - u.selection.x) < 0.5 ? u.selection.z : 0.0) + (abs(g - u.selection.y) < 0.5 ? u.selection.w : 0.0);
-    if (u.selectionEdges.w > 0.5) {
-        // Travelling highlight: one broad bump laps the ring (cells in cycle order, info.z) once per slot.
-        float d = abs(fract(f.info.z - fract(u.cells.x) + 0.5) - 0.5);
-        active *= mix(0.45, 1.0, exp(-pow(d / 0.16, 2.0)));
-    }
 
     CellOut o;
     o.position = u.viewProj * float4(q.p, 1.0);

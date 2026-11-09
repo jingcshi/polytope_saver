@@ -18,6 +18,11 @@
     - Advanced: Antialiasing (Off / 2× / 4× MSAA), Surface detail (tessellation ×0.5 / 1 / 1.5), HDR (EDR) output, target frame rate, frame-rate readout. MSAA and HDR changes rebuild the pipelines at runtime.
     - Polytope taxonomy (`Taxonomy.swift`): 4D Polychora → convex regular (shipped), star regular (10), convex uniform (5 families, 41). Each node is Hide / View only / View and fly-through, inherited downwards; setting a family clears its descendants' own modes. Hue ranges partition the wheel by tree position. The tree view (`PolytopeTreeView`) is built but hidden (`ConfigureSheet.showsPolytopeTree`, preview `--sheet --tree`); until then the Fly-through popup writes presets into it.
     - 1.0 settings migrate (`flyThrough` → modes, `frameColors` → `frameColored`).
+- [x] Rendering review (`references/polytope_saver_rendering_review_for_opus.md`), verified against the code:
+    - Rings: the 16- and 600-cell "rings" were rotation orbits with no face contact (0 in-ring neighbours per cell). `faceRings` now merges whole orbits into single face-connected cycles: 16-cell 2×8, 600-cell 20×30; 8-, 24-, 120-cell unchanged (`RingTests`).
+    - Thickness: back faces carry cell IDs (no borrowing another cell's exit where projected cells nest), ignore the frame's depth (no sphere fallback under tubes), cell size = 4D circumradius × magnification (vertex-order invariant), outward normals from a 4D step away from the centroid.
+    - Solid cells tried and dropped. Clear resin is an experiment behind General → Cells.
+    - Not adopted yet: context dimming, inset cells, travelling highlight, staged hand-over, enclosing-cell attenuation, perspective tube tessellation.
 - [ ] Reply to issue #1 (motion vs. rotation speed; new colour options).
 - [ ] When more polytopes ship: show the tree (replacing Fly-through), and expose family hue ranges rather than one slider per leaf.
 - [ ] Next release: update INSTALL.md's options table for the tabbed sheet.

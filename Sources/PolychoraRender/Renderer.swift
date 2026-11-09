@@ -102,10 +102,12 @@ public final class Renderer {
     static let revealFormat = MTLPixelFormat.r16Float
     /// The four nearest cell back-face distances per pixel, for exact cell thickness (memoryless too).
     static let backsFormat = MTLPixelFormat.rgba32Float
+    /// The cell ID of each of those back faces.
+    static let backIDsFormat = MTLPixelFormat.rgba16Float
 
     /// Single-sample targets of the transparent pass: OIT accumulators, cell back faces, and the
     /// frame's depth, resolved from the multisampled pass so the tubes still hide the glass behind them.
-    private struct TransparentTargets { let accum, reveal, backs, depth: MTLTexture }
+    private struct TransparentTargets { let accum, reveal, backs, backIDs, depth: MTLTexture }
     private var transparentTargets: TransparentTargets?
 
     private func transparentTargets(width: Int, height: Int) -> TransparentTargets {
@@ -117,7 +119,8 @@ public final class Renderer {
             return device.makeTexture(descriptor: d)!
         }
         let t = TransparentTargets(accum: make(Self.accumFormat, .memoryless), reveal: make(Self.revealFormat, .memoryless),
-                                   backs: make(Self.backsFormat, .memoryless), depth: make(Self.depthFormat, .private))
+                                   backs: make(Self.backsFormat, .memoryless), backIDs: make(Self.backIDsFormat, .memoryless),
+                                   depth: make(Self.depthFormat, .private))
         transparentTargets = t
         return t
     }
@@ -238,7 +241,8 @@ public final class Renderer {
                 d.colorAttachments[1].pixelFormat = Self.accumFormat
                 d.colorAttachments[2].pixelFormat = Self.revealFormat
                 d.colorAttachments[3].pixelFormat = Self.backsFormat
-                if !backs { d.colorAttachments[3].writeMask = [] }
+                d.colorAttachments[4].pixelFormat = Self.backIDsFormat
+                if !backs { d.colorAttachments[3].writeMask = []; d.colorAttachments[4].writeMask = [] }
             }
             if backs {
                 for i in 0...2 { d.colorAttachments[i].writeMask = [] }
@@ -456,7 +460,8 @@ public final class Renderer {
         second.colorAttachments[0].storeAction = .store
         for (i, tex, clear) in [(1, t.accum, MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)),
                                 (2, t.reveal, MTLClearColor(red: 1, green: 1, blue: 1, alpha: 1)),
-                                (3, t.backs, MTLClearColor(red: 1e9, green: 1e9, blue: 1e9, alpha: 1e9))] {    // kNoBack
+                                (3, t.backs, MTLClearColor(red: 1e9, green: 1e9, blue: 1e9, alpha: 1e9)),    // kNoBack
+                                (4, t.backIDs, MTLClearColor(red: -1, green: -1, blue: -1, alpha: -1))] {
             let a = second.colorAttachments[i]!
             a.texture = tex
             a.loadAction = .clear
@@ -493,6 +498,8 @@ public final class Renderer {
             // Back faces first: the front faces read their distances.
             for pipeline in [p.cellBack, p.cell] {
                 enc.setRenderPipelineState(pipeline)
+                // Back faces record cell exits regardless of the frame in front of them.
+                enc.setDepthStencilState(pipeline === p.cellBack ? depthOff : depthRead)
                 for g in groups {
                     let r = m.groupRanges[g]
                     enc.drawIndexedPrimitives(type: .triangle, indexCount: m.cellGrid.indexCount, indexType: .uint32,

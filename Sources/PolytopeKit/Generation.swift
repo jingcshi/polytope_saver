@@ -20,7 +20,60 @@ extension Polytope {
         return Polytope(kind: kind, vertices: vertices, edges: edges, faces: faces, faceCells: faceCells,
                         cells: cells, cellCentres: cellCentres,
                         vertexRing: Self.orbits(vertices, step: step),
-                        cellRing: Self.orbits(cellCentres, step: step))
+                        cellRing: Self.faceRings(orbits: Self.orbits(cellCentres, step: step),
+                                                 cellCount: cells.count, faceCells: faceCells))
+    }
+
+    /// Cell rotation orbits need not be face-connected: in the 16- and 600-cell no two cells of an orbit
+    /// share a face. Merges whole orbits into the smallest unions that each form one cycle in the face
+    /// adjacency graph (16-cell: 2 orbits → 8-cell rings, 600-cell: 3 → 30-cell tetrahelices). Orbits
+    /// with no such partition (the 5-cell, whose 5 cells all touch) are returned unchanged.
+    static func faceRings(orbits ring: [Int], cellCount: Int, faceCells: [SIMD2<Int>]) -> [Int] {
+        var neighbours = [Set<Int>](repeating: [], count: cellCount)
+        for fc in faceCells { neighbours[fc.x].insert(fc.y); neighbours[fc.y].insert(fc.x) }
+        let orbitCount = (ring.max() ?? -1) + 1
+        let orbits = (0..<orbitCount).map { r in Set((0..<cellCount).filter { ring[$0] == r }) }
+        let adjacent = orbits.indices.map { a in
+            Set(orbits.indices.filter { b in b != a && orbits[a].contains { !neighbours[$0].isDisjoint(with: orbits[b]) } })
+        }
+
+        func isSingleCycle(_ cells: Set<Int>) -> Bool {
+            guard cells.count >= 3, cells.allSatisfy({ neighbours[$0].intersection(cells).count == 2 }) else { return false }
+            var seen: Set<Int> = [cells.first!], stack = [cells.first!]
+            while let c = stack.popLast() {
+                for d in neighbours[c].intersection(cells) where seen.insert(d).inserted { stack.append(d) }
+            }
+            return seen.count == cells.count
+        }
+
+        // Backtracking partition of the orbits into groups of k adjacent orbits, each a single cycle.
+        func partition(k: Int) -> [[Int]]? {
+            var used = Set<Int>(), groups: [[Int]] = []
+            func complete() -> Bool {
+                guard let first = orbits.indices.first(where: { !used.contains($0) }) else { return true }
+                func extend(_ group: [Int]) -> Bool {
+                    if group.count == k {
+                        guard isSingleCycle(group.reduce(into: Set<Int>()) { $0.formUnion(orbits[$1]) }) else { return false }
+                        used.formUnion(group); groups.append(group)
+                        if complete() { return true }
+                        used.subtract(group); groups.removeLast()
+                        return false
+                    }
+                    let candidates = group.reduce(into: Set<Int>()) { $0.formUnion(adjacent[$1]) }
+                        .subtracting(used).subtracting(group)
+                    return candidates.sorted().contains { $0 > first && extend(group + [$0]) }
+                }
+                return extend([first])
+            }
+            return complete() ? groups : nil
+        }
+
+        guard let groups = (1...4).lazy.compactMap(partition).first else { return ring }
+        var out = ring
+        for (g, members) in groups.enumerated() {
+            for orbit in members { for c in orbits[orbit] { out[c] = g } }
+        }
+        return out
     }
 
     // MARK: Vertex sets

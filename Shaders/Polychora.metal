@@ -453,8 +453,10 @@ struct CellOut {
     float lambda;
     float4 obj;
     float3 centre [[flat]];     // projected cell centroid
-    float radius [[flat]];      // centroid to the cell's anchor vertex, projected: one size per cell
+    float radius [[flat]];      // 4D circumradius × magnification at the centroid: independent of vertex order
     float presence [[flat]];    // fades cells whose centroid nears the pole (they would engulf the view)
+    float3 outward;             // projected direction leaving the cell, from its 4D geometry
+    float cellID [[flat]];
 };
 
 vertex CellOut cell_vs(uint vid [[vertex_id]], uint iid [[instance_id]],
@@ -494,60 +496,72 @@ vertex CellOut cell_vs(uint vid [[vertex_id]], uint iid [[instance_id]],
     o.lambda = q.lambda;
     o.obj = oa + bc.x * (ob - oa) + bc.y * (oc - oa);
     o.centre = pc.p;
-    o.radius = length(project4(u.rot4 * anchor, u).p - pc.p);
+    o.radius = length(anchor - c0) * pc.lambda;
+    // Stepping away from the centroid within the cell's hyperplane leaves the cell; its image gives the
+    // outward side even where the projected centroid can't (cells near the stereographic pole).
+    o.outward = project4(p + h * (p - u.rot4 * c0), u).p - q.p;
+    o.cellID = float(cell);
     o.presence = 1.0 - smoothstep(2.5, 5.0, pc.lambda);
     return o;
 }
 
 // Each cell is one translucent volume whose opacity follows Beer–Lambert over its thickness along
-// the view ray. The ring's back faces are drawn first and keep, per pixel, the four nearest back-face
-// distances in tile memory (sorted); a front face's exit is the nearest of them beyond it.
+// the view ray. The ring's back faces are drawn first, ignoring the frame's depth, and keep per pixel
+// the four nearest back-face distances with their cell IDs in tile memory (sorted by distance); a
+// front face exits at the nearest back face of the same cell beyond it, so nested or overlapping
+// projected cells don't borrow each other's exits.
 constant float kNoBack = 1e9;
 
-struct CellBacks { float4 d [[color(3)]]; };
+struct CellBacks {
+    float4 d [[color(3)]];
+    half4 id [[color(4)]];
+};
 
 static float cellFacing(CellOut in, constant Uniforms& u, thread float3& n, thread float3& V) {
     n = normalize(in.normal);
-    if (dot(n, in.world - in.centre) < 0.0) n = -n;    // outward
+    if (dot(n, in.outward) < 0.0) n = -n;
     V = normalize(u.cameraPos.xyz - in.world);
     return dot(n, V);
 }
 
 fragment CellBacks cell_back_fs(CellOut in [[stage_in]], constant Uniforms& u [[buffer(0)]],
-                                float4 backs [[color(3)]]) {
+                                float4 backs [[color(3)]], half4 ids [[color(4)]]) {
     if (in.valid < 0.999 || in.lambda > u.pole.z || in.presence * in.opacity < 1e-3) discard_fragment();
     float3 n, V;
     if (cellFacing(in, u, n, V) > 0.0) discard_fragment();
     float x = length(u.cameraPos.xyz - in.world);
+    half id = half(in.cellID);
     for (int i = 0; i < 4; i++) {    // insert into the sorted four, dropping the farthest
-        float lo = min(backs[i], x);
-        x = max(backs[i], x);
-        backs[i] = lo;
+        bool before = x < backs[i];
+        float d = backs[i];
+        half k = ids[i];
+        if (before) { backs[i] = x; ids[i] = id; x = d; id = k; }
     }
     CellBacks o;
     o.d = backs;
+    o.id = ids;
     return o;
 }
 
 fragment OITOut cell_fs(CellOut in [[stage_in]], constant Uniforms& u [[buffer(0)]],
-                        float4 backs [[color(3)]]) {
+                        float4 backs [[color(3)]], half4 ids [[color(4)]]) {
     if (in.valid < 0.999 || in.lambda > u.pole.z || in.presence * in.opacity < 1e-3) discard_fragment();
     float3 n, V;
     float facing = cellFacing(in, u, n, V);
     if (facing <= 0.0) discard_fragment();
     float glow = 0.5 * dissolve(in.obj, 0.35, u);
 
-    // Thickness as a fraction of the cell's diameter. A neighbour's back face on the shared face
-    // sits exactly at this front face, hence the margin.
+    // Thickness as a fraction of the cell's diameter: the nearest exit of this cell beyond the entry.
     float dist = length(u.cameraPos.xyz - in.world);
     float diameter = max(2.0 * in.radius, 1e-6);
+    half id = half(in.cellID);
     float exit = kNoBack;
     for (int i = 3; i >= 0; i--) {
-        if (backs[i] > dist + 1e-3 * diameter) exit = backs[i];
+        if (ids[i] == id && backs[i] > dist + 1e-4 * diameter) exit = backs[i];
     }
     float tau = (exit - dist) / diameter;
     if (exit >= kNoBack) {
-        // Back face hidden by a tube, or beyond the four kept: chord through a sphere about the cell.
+        // More than four back faces on this pixel: chord through a sphere about the cell.
         float3 oc = in.centre - u.cameraPos.xyz;
         float along = dot(oc, -V);
         float b2 = max(dot(oc, oc) - along * along, 0.0);

@@ -77,8 +77,10 @@ public struct Polytope: Sendable {
     public let cells: [[Int]]
     /// Unit direction of each cell's centre.
     public let cellCentres: [Vec4]
-    /// Orbit index of each vertex / cell under the natural rotation's period step.
+    /// Orbit index of each vertex under the natural rotation's period step.
     public let vertexRing: [Int]
+    /// Ring index of each cell: a union of cell orbits forming one face-connected cycle (see `faceRings`);
+    /// the 5-cell keeps its single orbit.
     public let cellRing: [Int]
 
     public var edgeLength: Double { simd_distance(vertices[edges[0].x], vertices[edges[0].y]) }

@@ -132,8 +132,8 @@ public struct Theme: Sendable {
         glow: .horizon(color: [0.258, 0.163, 0.088], y: 0.25, width: 0.18),
         highlight: [1.0, 0.62, 0.38], highlightGain: 1.6, peak: 2.0,     // sunset peach
         signature: .init(edgeL: 0.40, edgeC: 0.095, vertexL: 0.36, vertexC: 0.08,
-                         faceL: 0.88, faceC: 0.06, faceAlphaScale: 0.9),
-        metal: .init(sharpness: 90, reflection: 0.07, softbox: 4.0, diffuse: 0.5, tint: 0),
+                         faceL: 0.88, faceC: 0.04, faceAlphaScale: 0.9),
+        metal: .init(sharpness: 90, reflection: 0.06, softbox: 4.0, diffuse: 0.5, tint: 0),
         cells: .init(L: 0.60, C: 0.19, opacity: 1.0),
         cardText: .init(topLeft: [0.86, 0.87, 0.90], topRight: [0.86, 0.87, 0.90],
                         bottomLeft: [0.04, 0.07, 0.13], bottomRight: [0.04, 0.07, 0.13]))
@@ -150,7 +150,7 @@ public struct Theme: Sendable {
         rim: [0.26, 0.20, 0.12],
         highlight: [0.60, 0.40, 0.12],     // gold seams (kintsugi); no EDR boost, the look stays as is
         signature: .init(edgeL: 0.42, edgeC: 0.115, vertexL: 0.37, vertexC: 0.095,
-                         faceL: 0.72, faceC: 0.09, faceAlphaScale: 0.85),
+                         faceL: 0.72, faceC: 0.06, faceAlphaScale: 0.85),
         metal: .init(sharpness: 80, reflection: 0.06, softbox: 4.0, diffuse: 0.5, tint: 0),
         cells: .init(L: 0.56, C: 0.19, opacity: 1.0))
 

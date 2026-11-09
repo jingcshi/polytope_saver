@@ -64,13 +64,6 @@ public struct PolychoraSettings: Sendable {
         }
     }
 
-    /// Cell material: translucent acrylic (thickness-shaded, morphing into jelly), or opaque solid facets.
-    public enum CellStyle: Int, CaseIterable, Sendable {
-        case acrylic, solid
-
-        public var label: String { self == .acrylic ? "Acrylic" : "Solid" }
-    }
-
     /// Tessellation density of faces and cells, relative to the default.
     public enum Detail: Int, CaseIterable, Sendable {
         case low, medium, high
@@ -96,7 +89,6 @@ public struct PolychoraSettings: Sendable {
     public var projection: Projection = .alternate
     public var theme: String = Theme.ink.name
     public var surfaces: Surfaces = .faces
-    public var cellStyle: CellStyle = .acrylic
     public var showInfo = true
     public var showClock = true
     /// Mode per taxonomy node; a node without one inherits from its nearest ancestor that has one.
@@ -214,8 +206,8 @@ public struct PolychoraSettings: Sendable {
 
     public mutating func restoreGeneral() {
         let d = Self.defaults
-        (projection, theme, surfaces, cellStyle, showInfo, showClock, polytopeModes) =
-            (d.projection, d.theme, d.surfaces, d.cellStyle, d.showInfo, d.showClock, d.polytopeModes)
+        (projection, theme, surfaces, showInfo, showClock, polytopeModes) =
+            (d.projection, d.theme, d.surfaces, d.showInfo, d.showClock, d.polytopeModes)
     }
 
     /// Includes every theme's surface adjustment, not only the selected theme's.
@@ -246,7 +238,7 @@ public struct PolychoraSettings: Sendable {
         static let animation = "animationSpeed", motion = "motionSpeed", coloring = "coloring"
         static let surfaces = "surfaces", pan = "panSpeed", targetFPS = "targetFPS"
         static let modes = "polytopeModes", hues = "hues", disco = "disco", frameColored = "frameColored"
-        static let surfaceAdjust = "surfaceAdjust", msaa = "msaa", hdr = "hdr", detail = "detail", cellStyle = "cellStyle"
+        static let surfaceAdjust = "surfaceAdjust", msaa = "msaa", hdr = "hdr", detail = "detail"
         /// Read for migration from 1.0 only.
         static let legacyFly = "flyThrough", legacyFrameColors = "frameColors"
     }
@@ -276,7 +268,6 @@ public struct PolychoraSettings: Sendable {
             s.hues = v.reduce(into: [:]) { out, e in if Taxonomy.node(e.key) != nil { out[e.key] = Float(e.value) } }
         }
         if let v = d.object(forKey: Key.disco) as? Bool { s.disco = v }
-        if let v = d.object(forKey: Key.cellStyle) as? Int, let c = CellStyle(rawValue: v) { s.cellStyle = c }
         if let v = d.object(forKey: Key.frameColored) as? Bool {
             s.frameColored = v
         } else if let v = d.object(forKey: Key.legacyFrameColors) as? Int {
@@ -311,7 +302,6 @@ public struct PolychoraSettings: Sendable {
         d.set(polytopeModes.mapValues(\.rawValue), forKey: Key.modes)
         d.set(hues.mapValues(Double.init), forKey: Key.hues)
         d.set(disco, forKey: Key.disco)
-        d.set(cellStyle.rawValue, forKey: Key.cellStyle)
         d.set(frameColored, forKey: Key.frameColored)
         d.set(surfaceAdjust.mapValues { [$0.intensity, $0.opacity] }, forKey: Key.surfaceAdjust)
         d.set(msaa, forKey: Key.msaa)

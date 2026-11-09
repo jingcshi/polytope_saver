@@ -591,46 +591,6 @@ fragment OITOut cell_fs(CellOut in [[stage_in]], constant Uniforms& u [[buffer(0
     return o;
 }
 
-// Solid cells: flat-lit facets. Where fully present they are opaque and drawn with the frame (depth,
-// MSAA); where fading (ring hand-over, pole) the same shading goes through OIT, since alpha-to-coverage
-// dithers visibly.
-static float4 solidShade(CellOut in, constant Uniforms& u) {
-    float3 n, V;
-    float facing = cellFacing(in, u, n, V);
-    if (facing < 0.0) n = -n;
-    float glow = dissolve(in.obj, 0.35, u);
-    float3 L = normalize(u.lightDir.xyz);
-    float3 H = normalize(L + V);
-    float schlick = pow(1.0 - saturate(abs(facing)), 5.0);
-    float3 env = environment(reflect(-V, n), u);
-    float3 c = in.color * (0.25 + 0.6 * saturate(dot(n, L)) + 0.15 * (0.5 + 0.5 * n.y))
-             + (0.03 + 0.5 * schlick) * 0.35 * env
-             + pow(saturate(dot(n, H)), 60.0) * 0.5 * u.style.z * highlightGain(u);
-    c = toneCeiling(applyFog(ember(c, glow, u), in.world, in.lambda, u), u);
-    float dist = length(u.cameraPos.xyz - in.world);
-    float a = in.opacity * in.presence * poleVisibility(in.lambda, u) * smoothstep(u.fog.y, u.fog.z, dist);
-    return float4(c, saturate(a));
-}
-
-fragment float4 cell_solid_fs(CellOut in [[stage_in]], constant Uniforms& u [[buffer(0)]]) {
-    if (in.valid < 0.999 || in.lambda > u.pole.z) discard_fragment();
-    float4 s = solidShade(in, u);
-    if (s.a < 0.999) discard_fragment();
-    return float4(s.rgb, 1.0);
-}
-
-fragment OITOut cell_solid_fade_fs(CellOut in [[stage_in]], constant Uniforms& u [[buffer(0)]]) {
-    if (in.valid < 0.999 || in.lambda > u.pole.z || in.presence * in.opacity < 1e-3) discard_fragment();
-    float4 s = solidShade(in, u);
-    if (s.a >= 0.999 || s.a < 1e-3) discard_fragment();
-    float dist = length(u.cameraPos.xyz - in.world);
-    float w = s.a * clamp(10.0 / (1e-5 + pow(dist / 5.0, 2.0) + pow(dist / 200.0, 6.0)), 1e-2, 3e3);
-    OITOut o;
-    o.accum = float4(s.rgb * s.a, s.a) * w;
-    o.reveal = s.a;
-    return o;
-}
-
 // Resolve: weighted average colour over the opaque frame, covering 1 − Π(1 − α).
 fragment float4 oit_composite_fs(BgOut in [[stage_in]], float4 accum [[color(1)]], float reveal [[color(2)]]) {
     float a = 1.0 - reveal;

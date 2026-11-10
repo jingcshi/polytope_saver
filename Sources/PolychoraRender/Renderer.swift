@@ -39,6 +39,7 @@ struct Uniforms {
     var selection: SIMD4<Float>
     var selectionEdges: SIMD4<Float>
     var experiment: SIMD4<Float>
+    var resin: SIMD4<Float>
 }
 
 /// Layout mirrors `Instance` in Polychora.metal.
@@ -353,9 +354,11 @@ public final class Renderer {
             for cell in [p.faceCells[fi].x, p.faceCells[fi].y] {
                 let group = byRing ? p.cellRing[cell] : cell
                 for k in 1..<(face.count - 1) {
+                    // Which sides of this fan triangle are sides of the face: bit 0 a–b, 1 b–c, 2 c–a.
+                    let sides = (k == 1 ? 1 : 0) | 2 | (k == face.count - 2 ? 4 : 0)
                     groups[group].append(Instance(a: f4(p.vertices[face[0]]), b: f4(p.vertices[face[k]]),
                                                   c: f4(p.vertices[face[k + 1]]),
-                                                  info: [Float(group), Float(cell), 0, 0]))
+                                                  info: [Float(group), Float(cell), Float(sides), 0]))
                 }
             }
         }
@@ -454,10 +457,11 @@ public final class Renderer {
                     Float(m.highlightGroups), Float(frame.highlightHandoverStart), density],
             // Themes keep face chroma low for one tint; a mosaic of hues needs more to tell them apart.
             disco: [disco ? 1 : 0, drift, t.signature.faceL, max(t.signature.faceC, 0.12) * intensity],
-            discoCell: [t.cells.L, t.cells.C * intensity, hue, cellMaterial == .resin ? t.resinScatter : 0],
+            discoCell: [t.cells.L, t.cells.C * intensity, hue, cellMaterial == .resin ? 1 : 0],
             selection: [Float(sel.a), Float(sel.b), sel.volume.a, sel.volume.b],
             selectionEdges: [sel.edges.a, sel.edges.b, surfaces == .cells ? Float(frame.focus) : 0, t.dimmedContrast],
-            experiment: [experiments.insetCells ? cellInset : 1, 1, 0, 0])
+            experiment: [experiments.insetCells ? cellInset : 1, 1, 0, 0],
+            resin: [t.resin.scatter, t.resin.filter, t.resin.edgeLight, t.resin.edgeDark])
     }
 
     /// The highlighted ring and, during the hand-over, the next one (b == a otherwise), with the weights of

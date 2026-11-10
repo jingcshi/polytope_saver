@@ -30,10 +30,11 @@ struct Uniforms {
     float4 cellColor;   // rgb, opacity (only the highlighted Hopf ring is drawn)
     float4 cells;       // highlight phase, highlight groups, hand-over start (fraction of a slot), optical density multiplier
     float4 disco;       // on (0/1), hue drift (degrees), face OKLCH L, face OKLCH C
-    float4 discoCell;   // cell OKLCH L, cell OKLCH C, signature hue (degrees), resin scatter (0: acrylic)
+    float4 discoCell;   // cell OKLCH L, cell OKLCH C, signature hue (degrees), cell material (0 acrylic, 1 resin)
     float4 selection;   // ring A, ring B, volume weight of A, of B (the highlighted rings)
     float4 selectionEdges;  // edge weight of A, of B, dimming of the unselected frame (0…1), its kept contrast
     float4 experiment;  // cell inset scale (1: exact), attenuate enclosing cells (0/1)
+    float4 resin;       // scatter, filter strength, edge light, edge dark (per theme)
 };
 
 // Weight of the highlighted rings among those in `mask` (bit g: ring g).
@@ -481,6 +482,8 @@ struct CellOut {
     float3 outward;             // projected direction leaving the cell, from its 4D geometry
     float cellID [[flat]];
     float enclosing [[flat]];   // 1 for cells facing the eye in 4D, which perspective projects around the rest
+    float2 bary;                // position in the fan triangle (b, c weights)
+    float sides [[flat]];       // which of its sides are face edges (bits a–b, b–c, c–a)
 };
 
 vertex CellOut cell_vs(uint vid [[vertex_id]], uint iid [[instance_id]],
@@ -525,6 +528,8 @@ vertex CellOut cell_vs(uint vid [[vertex_id]], uint iid [[instance_id]],
     // outward side even where the projected centroid can't (cells near the stereographic pole).
     o.outward = project4(p + h * (p - u.rot4 * c0), u).p - q.p;
     o.cellID = float(cell);
+    o.bary = bc;
+    o.sides = f.info.z;
     o.presence = 1.0 - smoothstep(2.5, 5.0, pc.lambda);
     float4 rc = u.rot4 * c0;
     o.enclosing = u.experiment.y * (1.0 - u.proj.y) * smoothstep(0.6, 0.85, rc.w / max(length(rc), 1e-6));
@@ -627,7 +632,7 @@ fragment OITOut cell_fs(CellOut in [[stage_in]], constant Uniforms& u [[buffer(0
 
     float visibility = in.opacity * smoothstep(u.fog.y, u.fog.z, dist) * poleVisibility(in.lambda, u) * in.presence;
     float3 transmit = 1.0;
-    if (u.discoCell.w > 0.0) {
+    if (u.discoCell.w > 0.5) {
         // Clear resin: a coloured filter over what lies behind, its depth of colour following the
         // thickness (Beer–Lambert), scattering only a little light of its own. Its form comes from
         // reflections of two studio lights (a broad softbox above left, a narrow strip to the right)
@@ -641,9 +646,23 @@ fragment OITOut cell_fs(CellOut in [[stage_in]], constant Uniforms& u [[buffer(0
         float fresnel = 0.04 + 0.96 * schlick;
         // Studio lights are far brighter than the surroundings, so they show even at face-on reflectance.
         float3 refl = fresnel * (0.5 * env + (9.0 * box + 12.0 * strip) * highlightGain(u));
+        // Filter strength saturates with thickness but keeps the hue (a power of the colour would drift
+        // towards its strongest channel, ringing thick cells in another colour).
         float3 filter = in.color / max(max(in.color.r, in.color.g), max(in.color.b, 1e-3));
-        transmit = pow(filter, kResinAbsorption * tau * u.cells.w * bodyScale * visibility);
-        float scatter = u.discoCell.w * (1.0 - exp(-2.0 * tau)) * u.cells.w * bodyScale;
+        float strength = u.resin.y * (1.0 - exp(-kResinAbsorption * tau * u.cells.w * bodyScale));
+        float scatter = u.resin.x * (1.0 - exp(-2.0 * tau)) * u.cells.w * bodyScale;
+        // Face edges, a few pixels wide: glass shows its edges bright against dark surroundings and
+        // dark against light ones. With exact cells they lie under the frame's tubes.
+        float3 e = float3(in.bary.y, 1.0 - in.bary.x - in.bary.y, in.bary.x);
+        float3 px = e / max(fwidth(e), 1e-6) / max(1.0, u.viewport.y / 700.0);
+        uint sides = uint(in.sides + 0.5);
+        float edge = 0.0;
+        for (uint i = 0; i < 3; i++) {
+            if (sides & (1u << i)) edge = max(edge, 1.0 - smoothstep(0.6, 1.8, px[i]));
+        }
+        edge *= bodyScale;
+        transmit = mix(float3(1.0), filter, strength * visibility) * (1.0 - u.resin.w * edge * visibility);
+        refl += u.resin.z * edge * mix(in.color, float3(1.0), 0.25);
         float lum = dot(refl, float3(0.2126, 0.7152, 0.0722));
         alpha = saturate(scatter + 0.6 * lum);
         c = (in.color * (0.85 + 0.15 * hemi) * scatter + refl) / max(alpha, 1e-3);

@@ -85,9 +85,17 @@ public struct Theme: Sendable {
     /// Cells mode: contrast against the background kept by the frame outside the highlighted ring.
     /// Dark themes need less than light ones for the same perceived recession.
     public var dimmedContrast: Float = 0.1
-    /// Clear resin cells: share of light they scatter themselves. Filtering alone leaves cells nearly
-    /// black over a dark background; much more turns them milky again.
-    public var resinScatter: Float = 0.25
+    /// Clear resin cells, which filter what lies behind them.
+    public var resin = Resin()
+    public struct Resin: Sendable {
+        /// Share of light the resin scatters itself; much of it reads as haze.
+        public var scatter: Float = 0.1
+        /// Strength of the filter at full thickness (0: none, 1: the full cell colour).
+        public var filter: Float = 0.8
+        /// Lines along the cells' face edges: bright (dark-field) and dark (bright-field) lighting.
+        public var edgeLight: Float = 0.8
+        public var edgeDark: Float = 0
+    }
     /// Info card text colours where the background differs by corner; nil uses `text` everywhere.
     public var cardText: CardText?
 
@@ -142,7 +150,7 @@ public struct Theme: Sendable {
         metal: .init(sharpness: 90, reflection: 0.06, softbox: 4.0, diffuse: 0.5, tint: 0),
         cells: .init(L: 0.60, C: 0.19, opacity: 1.0),
         dimmedContrast: 0.35,
-        resinScatter: 0.1,
+        resin: .init(scatter: 0.05, filter: 0.55, edgeLight: 0.2, edgeDark: 0.45),
         cardText: .init(topLeft: [0.86, 0.87, 0.90], topRight: [0.86, 0.87, 0.90],
                         bottomLeft: [0.04, 0.07, 0.13], bottomRight: [0.04, 0.07, 0.13]))
 
@@ -162,7 +170,7 @@ public struct Theme: Sendable {
         metal: .init(sharpness: 80, reflection: 0.06, softbox: 4.0, diffuse: 0.5, tint: 0),
         cells: .init(L: 0.56, C: 0.19, opacity: 1.0),
         dimmedContrast: 0.45,
-        resinScatter: 0.1)
+        resin: .init(scatter: 0.05, filter: 0.55, edgeLight: 0.2, edgeDark: 0.45))
 
     public static let brass = Theme(
         name: "Brass",

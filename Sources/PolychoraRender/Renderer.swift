@@ -93,7 +93,6 @@ public final class Renderer {
     private let depthRead: MTLDepthStencilState
     private let depthOff: MTLDepthStencilState
 
-    private let tube: Mesh
     /// Few segments: pure perspective keeps edges straight. Not one: tile-based GPUs bin each
     /// screen-long sliver triangle into every tile it crosses (measured slower on the 600-cell).
     private let straightTube: Mesh
@@ -146,6 +145,8 @@ public final class Renderer {
         let faces: MTLBuffer
         let faceCount: Int
         let grid: Mesh
+        /// Edge tubes outside pure perspective, where edges project to arcs.
+        let tube: Mesh
         /// Every cell's faces at full size (the shader scales them by `kCellScale`); info.x is the highlight
         /// group (Hopf ring, or the cell itself without rings), info.y the cell index.
         let cellTris: MTLBuffer
@@ -184,7 +185,6 @@ public final class Renderer {
         depthRead = depthState(.less, write: false)
         depthOff = depthState(.always, write: false)
 
-        tube = Self.mesh(device, Meshes.tube(segments: 32, sides: 10))
         straightTube = Self.mesh(device, Meshes.tube(segments: 4, sides: 10))
         sphere = Self.mesh(device, Meshes.sphere(subdivisions: 2))
 
@@ -359,9 +359,15 @@ public final class Renderer {
             let lo = Int((8 * detail.density).rounded()), hi = Int((48 * detail.density).rounded())
             return min(max(Int((length * detail.density / 0.04).rounded(.up)), lo), hi)
         }
+        // Arcs as fine on S³ as the face grid, so the long edges of small polytopes stay round in
+        // stereographic projection while the 120-cell's short ones need few.
+        func tubeSegments(_ length: Double) -> Int {
+            min(max(Int((length * detail.density / 0.025).rounded(.up)), 8), 96)
+        }
         let m = Model(polytope: p, edges: buffer(edges), vertices: buffer(verts), faces: buffer(tris),
                       faceCount: tris.count,
                       grid: grid(level: gridLevel(p.edgeLength)),
+                      tube: Self.mesh(device, Meshes.tube(segments: tubeSegments(p.edgeLength), sides: 10)),
                       cellTris: buffer(cellTris), groupRanges: groupRanges,
                       // Budget of the earlier 70% cells, measured at a steady 120 fps on the 600-cell.
                       cellGrid: grid(level: gridLevel(p.edgeLength * 0.7)),
@@ -492,7 +498,7 @@ public final class Renderer {
         opaque.setDepthStencilState(depthWrite)
         opaque.setRenderPipelineState(p.edge)
         let straight = frame.stereo == 0
-        draw(opaque, straight ? straightTube : tube, m.edges, count: m.polytope.edges.count)
+        draw(opaque, straight ? straightTube : m.tube, m.edges, count: m.polytope.edges.count)
         opaque.setRenderPipelineState(p.vertex)
         draw(opaque, sphere, m.vertices, count: m.polytope.vertices.count)
         opaque.endEncoding()

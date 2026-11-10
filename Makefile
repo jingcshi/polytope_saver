@@ -32,6 +32,7 @@ build/Polychora.metallib: Shaders/Polychora.metal
 app: shaders
 	swift build $(SWIFT_FLAGS) -c release --product PolychoraAppex
 	swift build $(SWIFT_FLAGS) -c release --product PolychoraHost
+	swift build $(SWIFT_FLAGS) -c release --product PolychoraPreview
 	rm -rf $(APP)
 	mkdir -p $(APP)/Contents/MacOS $(APPEX)/Contents/MacOS $(APPEX)/Contents/Resources
 	cp Resources/Host/Info.plist $(APP)/Contents/

@@ -281,7 +281,7 @@ public final class ConfigureSheet: NSObject {
         fpsLabel.toolTip = fpsTip
         targetFPS.toolTip = fpsTip
         msaa.toolTip = "Antialiasing of the frame. Faces and cells are drawn without MSAA either way."
-        detail.toolTip = "Tessellation of faces and cells. Higher keeps stereographic bubbles smoother."
+        detail.toolTip = "Tessellation of edges, faces and cells. Higher keeps stereographic arcs and bubbles smoother."
         var advanced: [[NSView]] = [("Antialiasing:", msaa), ("Surface detail:", detail)]
             .map { [NSTextField(labelWithString: $0.0), $0.1] }
         advanced.append([NSGridCell.emptyContentView, hdr])

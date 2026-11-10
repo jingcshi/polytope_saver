@@ -82,7 +82,7 @@ public struct PolychoraSettings: Sendable {
         public static let paths: [WritableKeyPath<Experiments, Bool>] = [\.insetCells]
     }
 
-    /// Tessellation density of faces and cells, relative to the default.
+    /// Tessellation density of edges, faces and cells, relative to the default.
     public enum Detail: Int, CaseIterable, Sendable {
         case low, medium, high
 

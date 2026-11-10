@@ -85,6 +85,9 @@ public struct Theme: Sendable {
     /// Cells mode: contrast against the background kept by the frame outside the highlighted ring.
     /// Dark themes need less than light ones for the same perceived recession.
     public var dimmedContrast: Float = 0.1
+    /// Clear resin cells: share of light they scatter themselves. Filtering alone leaves cells nearly
+    /// black over a dark background; much more turns them milky again.
+    public var resinScatter: Float = 0.25
     /// Info card text colours where the background differs by corner; nil uses `text` everywhere.
     public var cardText: CardText?
 
@@ -139,6 +142,7 @@ public struct Theme: Sendable {
         metal: .init(sharpness: 90, reflection: 0.06, softbox: 4.0, diffuse: 0.5, tint: 0),
         cells: .init(L: 0.60, C: 0.19, opacity: 1.0),
         dimmedContrast: 0.35,
+        resinScatter: 0.1,
         cardText: .init(topLeft: [0.86, 0.87, 0.90], topRight: [0.86, 0.87, 0.90],
                         bottomLeft: [0.04, 0.07, 0.13], bottomRight: [0.04, 0.07, 0.13]))
 
@@ -157,7 +161,8 @@ public struct Theme: Sendable {
                          faceL: 0.72, faceC: 0.06, faceAlphaScale: 0.85),
         metal: .init(sharpness: 80, reflection: 0.06, softbox: 4.0, diffuse: 0.5, tint: 0),
         cells: .init(L: 0.56, C: 0.19, opacity: 1.0),
-        dimmedContrast: 0.45)
+        dimmedContrast: 0.45,
+        resinScatter: 0.1)
 
     public static let brass = Theme(
         name: "Brass",

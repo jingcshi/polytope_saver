@@ -30,7 +30,7 @@ struct Uniforms {
     float4 cellColor;   // rgb, opacity (only the highlighted Hopf ring is drawn)
     float4 cells;       // highlight phase, highlight groups, hand-over start (fraction of a slot), optical density multiplier
     float4 disco;       // on (0/1), hue drift (degrees), face OKLCH L, face OKLCH C
-    float4 discoCell;   // cell OKLCH L, cell OKLCH C, signature hue (degrees), cell material (0 acrylic, 1 resin)
+    float4 discoCell;   // cell OKLCH L, cell OKLCH C, signature hue (degrees), resin scatter (0: acrylic)
     float4 selection;   // ring A, ring B, volume weight of A, of B (the highlighted rings)
     float4 selectionEdges;  // edge weight of A, of B, dimming of the unselected frame (0…1), its kept contrast
     float4 experiment;  // cell inset scale (1: exact), attenuate enclosing cells (0/1)
@@ -405,6 +405,7 @@ vertex FaceOut face_vs(uint vid [[vertex_id]], uint iid [[instance_id]],
 struct OITOut {
     float4 accum [[color(1)]];
     float reveal [[color(2)]];
+    float4 transmit [[color(5)]];   // multiplied in: coloured transmittance of what lies behind
 };
 
 // Solid glass (perspective) morphing into soap-film bubbles (stereographic), weighted into the OIT targets.
@@ -458,6 +459,7 @@ fragment OITOut face_fs(FaceOut in [[stage_in]], constant Uniforms& u [[buffer(0
     OITOut o;
     o.accum = float4(c * alpha, alpha) * w;
     o.reveal = alpha;
+    o.transmit = 1.0;
     return o;
 }
 
@@ -535,6 +537,8 @@ vertex CellOut cell_vs(uint vid [[vertex_id]], uint iid [[instance_id]],
 // front face exits at the nearest back face of the same cell beyond it, so nested or overlapping
 // projected cells don't borrow each other's exits.
 constant float kNoBack = 1e9;
+// Clear resin: filter exponent per cell diameter of thickness.
+constant float kResinAbsorption = 3.0;
 
 struct CellBacks {
     float4 d [[color(3)]];
@@ -621,10 +625,13 @@ fragment OITOut cell_fs(CellOut in [[stage_in]], constant Uniforms& u [[buffer(0
     float alpha = denser(mix(aAcrylic, aJelly, t), u.cells.w) * bodyScale;
     float3 c = mix(cAcrylic, cJelly, t) + mix(lAcrylic, lJelly, t) / max(alpha, 1e-3);
 
-    if (u.discoCell.w > 0.5) {
-        // Clear resin (experiment): an unlit tint whose density follows the thickness, mostly
-        // see-through, articulated by reflections of two studio lights (a broad softbox above left,
-        // a narrow strip to the right) that differ between neighbouring facets. Same in both projections.
+    float visibility = in.opacity * smoothstep(u.fog.y, u.fog.z, dist) * poleVisibility(in.lambda, u) * in.presence;
+    float3 transmit = 1.0;
+    if (u.discoCell.w > 0.0) {
+        // Clear resin: a coloured filter over what lies behind, its depth of colour following the
+        // thickness (Beer–Lambert), scattering only a little light of its own. Its form comes from
+        // reflections of two studio lights (a broad softbox above left, a narrow strip to the right)
+        // that differ between neighbouring facets. Same in both projections.
         float3 R = reflect(-V, n);
         float az = atan2(R.x, R.z), el = asin(clamp(R.y, -1.0, 1.0));
         float box = smoothstep(-0.95, -0.88, az) * (1.0 - smoothstep(-0.25, -0.18, az))
@@ -634,12 +641,14 @@ fragment OITOut cell_fs(CellOut in [[stage_in]], constant Uniforms& u [[buffer(0
         float fresnel = 0.04 + 0.96 * schlick;
         // Studio lights are far brighter than the surroundings, so they show even at face-on reflectance.
         float3 refl = fresnel * (0.5 * env + (9.0 * box + 12.0 * strip) * highlightGain(u));
-        float body = denser(0.08 + 0.7 * (1.0 - exp(-1.6 * tau)), u.cells.w) * bodyScale;
+        float3 filter = in.color / max(max(in.color.r, in.color.g), max(in.color.b, 1e-3));
+        transmit = pow(filter, kResinAbsorption * tau * u.cells.w * bodyScale * visibility);
+        float scatter = u.discoCell.w * (1.0 - exp(-2.0 * tau)) * u.cells.w * bodyScale;
         float lum = dot(refl, float3(0.2126, 0.7152, 0.0722));
-        alpha = saturate(body + 0.6 * lum);
-        c = (in.color * (0.85 + 0.15 * hemi) * body + refl) / max(alpha, 1e-3);
+        alpha = saturate(scatter + 0.6 * lum);
+        c = (in.color * (0.85 + 0.15 * hemi) * scatter + refl) / max(alpha, 1e-3);
     }
-    alpha *= in.opacity * smoothstep(u.fog.y, u.fog.z, dist) * poleVisibility(in.lambda, u) * in.presence;
+    alpha *= visibility;
     c = toneCeiling(applyFog(ember(c, glow, u), in.world, in.lambda, u), u);
     alpha = mix(alpha, 0.5, glow);
 
@@ -647,12 +656,14 @@ fragment OITOut cell_fs(CellOut in [[stage_in]], constant Uniforms& u [[buffer(0
     OITOut o;
     o.accum = float4(c * alpha, alpha) * w;
     o.reveal = alpha;
+    o.transmit = float4(transmit, 1.0);
     return o;
 }
 
-// Resolve: weighted average colour over the opaque frame, covering 1 − Π(1 − α).
-fragment float4 oit_composite_fs(BgOut in [[stage_in]], float4 accum [[color(1)]], float reveal [[color(2)]]) {
+// Resolve: weighted average colour covering 1 − Π(1 − α), over the frame filtered by Π T.
+fragment float4 oit_composite_fs(BgOut in [[stage_in]], float4 frame [[color(0)]], float4 accum [[color(1)]],
+                                 float reveal [[color(2)]], float4 transmit [[color(5)]]) {
     float a = 1.0 - reveal;
-    if (a < 1e-4) discard_fragment();
-    return float4(accum.rgb / max(accum.a, 1e-5) * a, a);
+    if (a < 1e-4 && all(transmit.rgb > 0.9999)) discard_fragment();
+    return float4(frame.rgb * transmit.rgb * reveal + accum.rgb / max(accum.a, 1e-5) * a, frame.a);
 }

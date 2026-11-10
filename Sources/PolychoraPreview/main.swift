@@ -41,6 +41,7 @@ if CommandLine.arguments.contains("--bench") {
     let samples = Int(argument("--samples") ?? "4") ?? 4
     let renderer = try Renderer(device: MTLCreateSystemDefaultDevice()!, sampleCount: samples, shaderSource: loadShader)
     applyExperiments(renderer)
+    if let k = argument("--inset").flatMap(Float.init) { renderer.cellInset = k }
     print("kind  proj    surfaces  median ms  p90 ms")
     for kind in [PolytopeKind.cell120, .cell600] {
         for stereo in [0.0, 1.0] {
@@ -108,6 +109,7 @@ if let out = argument("--snapshot") {
     renderer.disco = CommandLine.arguments.contains("--disco")
     if argument("--cell-material") == "resin" { renderer.cellMaterial = .resin }
     applyExperiments(renderer)
+    if let k = argument("--inset").flatMap(Float.init) { renderer.cellInset = k }
     renderer.surfaceAdjust = .init(intensity: Double(argument("--intensity") ?? "1") ?? 1,
                                    opacity: Double(argument("--opacity") ?? "1") ?? 1)
     if let d = argument("--detail").flatMap(Int.init).flatMap(PolychoraSettings.Detail.init) { renderer.detail = d }

@@ -76,6 +76,8 @@ public final class Renderer {
     public var disco = false
     public var cellMaterial: PolychoraSettings.CellMaterial = .acrylic
     public var experiments = PolychoraSettings.Experiments()
+    /// Scale of inset cells about their 4D centroids.
+    public var cellInset: Float = 0.95
     /// Disco hues turn by this many degrees per second of highlight-clock time.
     static let discoDrift = 6.0
     public var detail: PolychoraSettings.Detail = .medium {
@@ -111,10 +113,12 @@ public final class Renderer {
     static let backsFormat = MTLPixelFormat.rgba32Float
     /// The cell ID of each of those back faces.
     static let backIDsFormat = MTLPixelFormat.rgba16Float
+    /// Π of the coloured transmittance of clear resin cells, which filter what lies behind them.
+    static let transmitFormat = MTLPixelFormat.rgba16Float
 
     /// Single-sample targets of the transparent pass: OIT accumulators, cell back faces, and the
     /// frame's depth, resolved from the multisampled pass so the tubes still hide the glass behind them.
-    private struct TransparentTargets { let accum, reveal, backs, backIDs, depth: MTLTexture }
+    private struct TransparentTargets { let accum, reveal, backs, backIDs, transmit, depth: MTLTexture }
     private var transparentTargets: TransparentTargets?
 
     private func transparentTargets(width: Int, height: Int) -> TransparentTargets {
@@ -127,6 +131,7 @@ public final class Renderer {
         }
         let t = TransparentTargets(accum: make(Self.accumFormat, .memoryless), reveal: make(Self.revealFormat, .memoryless),
                                    backs: make(Self.backsFormat, .memoryless), backIDs: make(Self.backIDsFormat, .memoryless),
+                                   transmit: make(Self.transmitFormat, .memoryless),
                                    depth: make(Self.depthFormat, .private))
         transparentTargets = t
         return t
@@ -251,7 +256,9 @@ public final class Renderer {
                 d.colorAttachments[2].pixelFormat = Self.revealFormat
                 d.colorAttachments[3].pixelFormat = Self.backsFormat
                 d.colorAttachments[4].pixelFormat = Self.backIDsFormat
+                d.colorAttachments[5].pixelFormat = Self.transmitFormat
                 if !backs { d.colorAttachments[3].writeMask = []; d.colorAttachments[4].writeMask = [] }
+                if !accumulate { d.colorAttachments[5].writeMask = [] }
             }
             if backs {
                 for i in 0...2 { d.colorAttachments[i].writeMask = [] }
@@ -275,6 +282,10 @@ public final class Renderer {
                 r.isBlendingEnabled = true
                 r.sourceRGBBlendFactor = .zero; r.sourceAlphaBlendFactor = .zero
                 r.destinationRGBBlendFactor = .oneMinusSourceColor; r.destinationAlphaBlendFactor = .oneMinusSourceAlpha
+                let m = d.colorAttachments[5]!    // Π T
+                m.isBlendingEnabled = true
+                m.sourceRGBBlendFactor = .zero; m.sourceAlphaBlendFactor = .zero
+                m.destinationRGBBlendFactor = .sourceColor; m.destinationAlphaBlendFactor = .sourceAlpha
             } else if transparent && !backs {
                 d.colorAttachments[1].writeMask = []
                 d.colorAttachments[2].writeMask = []
@@ -289,7 +300,8 @@ public final class Renderer {
             face: try pipeline("face_vs", "face_fs", blend: false, transparent: true, accumulate: true),
             cellBack: try pipeline("cell_vs", "cell_back_fs", blend: false, transparent: true, backs: true),
             cell: try pipeline("cell_vs", "cell_fs", blend: false, transparent: true, accumulate: true),
-            composite: try pipeline("background_vs", "oit_composite_fs", blend: true, transparent: true))
+            // Reads the frame beneath (programmable blending) to filter it through the resin.
+            composite: try pipeline("background_vs", "oit_composite_fs", blend: false, transparent: true))
     }
 
     private func model(_ kind: PolytopeKind) -> Model {
@@ -442,10 +454,10 @@ public final class Renderer {
                     Float(m.highlightGroups), Float(frame.highlightHandoverStart), density],
             // Themes keep face chroma low for one tint; a mosaic of hues needs more to tell them apart.
             disco: [disco ? 1 : 0, drift, t.signature.faceL, max(t.signature.faceC, 0.12) * intensity],
-            discoCell: [t.cells.L, t.cells.C * intensity, hue, cellMaterial == .resin ? 1 : 0],
+            discoCell: [t.cells.L, t.cells.C * intensity, hue, cellMaterial == .resin ? t.resinScatter : 0],
             selection: [Float(sel.a), Float(sel.b), sel.volume.a, sel.volume.b],
             selectionEdges: [sel.edges.a, sel.edges.b, surfaces == .cells ? Float(frame.focus) : 0, t.dimmedContrast],
-            experiment: [experiments.insetCells ? 0.95 : 1, 1, 0, 0])
+            experiment: [experiments.insetCells ? cellInset : 1, 1, 0, 0])
     }
 
     /// The highlighted ring and, during the hand-over, the next one (b == a otherwise), with the weights of
@@ -513,7 +525,8 @@ public final class Renderer {
         for (i, tex, clear) in [(1, t.accum, MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)),
                                 (2, t.reveal, MTLClearColor(red: 1, green: 1, blue: 1, alpha: 1)),
                                 (3, t.backs, MTLClearColor(red: 1e9, green: 1e9, blue: 1e9, alpha: 1e9)),    // kNoBack
-                                (4, t.backIDs, MTLClearColor(red: -1, green: -1, blue: -1, alpha: -1))] {
+                                (4, t.backIDs, MTLClearColor(red: -1, green: -1, blue: -1, alpha: -1)),
+                                (5, t.transmit, MTLClearColor(red: 1, green: 1, blue: 1, alpha: 1))] {
             let a = second.colorAttachments[i]!
             a.texture = tex
             a.loadAction = .clear

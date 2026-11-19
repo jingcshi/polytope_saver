@@ -542,8 +542,13 @@ vertex CellOut cell_vs(uint vid [[vertex_id]], uint iid [[instance_id]],
 // front face exits at the nearest back face of the same cell beyond it, so nested or overlapping
 // projected cells don't borrow each other's exits.
 constant float kNoBack = 1e9;
-// Clear resin: filter exponent per cell diameter of thickness.
-constant float kResinAbsorption = 3.0;
+// Clear resin. Per-theme strengths are in Theme.Resin; these shape the mechanisms.
+constant float kResinAbsorption = 3.0;      // how fast the filter saturates, per cell diameter of thickness
+constant float kResinScatterDepth = 2.0;    // how fast the scattered glow saturates with thickness
+constant float kResinEdgeWidth = 1.2;       // face-edge line half-width, pixels at 700 px viewport height
+constant float kResinEdgeTint = 0.25;       // edge light: 0 the cell colour, 1 white
+constant float kStudioSoftbox = 9.0;        // reflected studio lights, relative to the environment
+constant float kStudioStrip = 12.0;
 
 struct CellBacks {
     float4 d [[color(3)]];
@@ -645,12 +650,12 @@ fragment OITOut cell_fs(CellOut in [[stage_in]], constant Uniforms& u [[buffer(0
                     * smoothstep(-0.35, -0.25, el) * (1.0 - smoothstep(0.85, 0.95, el));
         float fresnel = 0.04 + 0.96 * schlick;
         // Studio lights are far brighter than the surroundings, so they show even at face-on reflectance.
-        float3 refl = fresnel * (0.5 * env + (9.0 * box + 12.0 * strip) * highlightGain(u));
+        float3 refl = fresnel * (0.5 * env + (kStudioSoftbox * box + kStudioStrip * strip) * highlightGain(u));
         // Filter strength saturates with thickness but keeps the hue (a power of the colour would drift
         // towards its strongest channel, ringing thick cells in another colour).
         float3 filter = in.color / max(max(in.color.r, in.color.g), max(in.color.b, 1e-3));
         float strength = u.resin.y * (1.0 - exp(-kResinAbsorption * tau * u.cells.w * bodyScale));
-        float scatter = u.resin.x * (1.0 - exp(-2.0 * tau)) * u.cells.w * bodyScale;
+        float scatter = u.resin.x * (1.0 - exp(-kResinScatterDepth * tau)) * u.cells.w * bodyScale;
         // Face edges, a few pixels wide: glass shows its edges bright against dark surroundings and
         // dark against light ones. With exact cells they lie under the frame's tubes.
         float3 e = float3(in.bary.y, 1.0 - in.bary.x - in.bary.y, in.bary.x);
@@ -658,11 +663,11 @@ fragment OITOut cell_fs(CellOut in [[stage_in]], constant Uniforms& u [[buffer(0
         uint sides = uint(in.sides + 0.5);
         float edge = 0.0;
         for (uint i = 0; i < 3; i++) {
-            if (sides & (1u << i)) edge = max(edge, 1.0 - smoothstep(0.6, 1.8, px[i]));
+            if (sides & (1u << i)) edge = max(edge, 1.0 - smoothstep(0.5 * kResinEdgeWidth, kResinEdgeWidth, px[i]));
         }
         edge *= bodyScale;
         transmit = mix(float3(1.0), filter, strength * visibility) * (1.0 - u.resin.w * edge * visibility);
-        refl += u.resin.z * edge * mix(in.color, float3(1.0), 0.25);
+        refl += u.resin.z * edge * mix(in.color, float3(1.0), kResinEdgeTint);
         float lum = dot(refl, float3(0.2126, 0.7152, 0.0722));
         alpha = saturate(scatter + 0.6 * lum);
         c = (in.color * (0.85 + 0.15 * hemi) * scatter + refl) / max(alpha, 1e-3);

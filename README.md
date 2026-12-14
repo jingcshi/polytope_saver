@@ -12,7 +12,7 @@ Prebuilt for Apple Silicon: download the zip from the latest GitHub release and 
 ## Build from source
 
 ```sh
-make test        # geometry tests (V/E/F/C counts, Euler, symmetry of the rotation)
+make test        # geometry, rings, settings, timeline and offscreen Metal tests
 make preview     # windowed dev harness, shader hot-reload
 make install     # build Polychora.app (+ .appex) → /Applications, register with pluginkit (needs admin)
 make install-legacy  # fallback: Polychora.saver → ~/Library/Screen Savers
@@ -23,15 +23,28 @@ make release     # tests, then build/Polychora-<version>.zip (arm64, ad-hoc sign
 Then pick **Polychora** in System Settings → Wallpaper → Screen Saver → Other. *Options…* opens the configure sheet.
 
 Requires Xcode (the Makefile sets `DEVELOPER_DIR`, so `xcode-select` can stay on the CLT) and the Metal Toolchain component.
-Inside Cursor's agent sandbox, SwiftPM needs `--disable-sandbox`, and anything touching the GPU (preview, snapshots, `make thumbnail`) must run unsandboxed.
+The rendering tests compile the shader and compare related frames. They skip when no Apple GPU is available. Run `make test`, the preview and snapshots with GPU access to exercise the rendering path.
 
-Preview keys: `←/→` previous/next · `1–6` pick polytope · `0` cycle all · `p` projection mode · `t` theme · `i` info · `l` info layout · `v` fly-through · `c` clock · `+/-` speed · `space` pause · `r` reload shaders · `f` fullscreen.
+## Preview and tuning
 
-Headless render, for comparing looks:
+Run `make preview` from this checkout to rebuild the standalone preview after Swift changes. It loads `Shaders/Polychora.metal` from source and reloads on save. The installed saver uses a bundled library.
+
+- `s` surfaces · `a` acrylic/resin · `x` inset cells · `p` projection · `t` theme · `m` frame colours · `d` Disco
+- `←/→` previous/next · `1–6` pick polytope · `0` cycle all · `v` fly-through · `+/-` rotation speed · `space` pause
+- `i` info · `l` info layout · `c` clock · `g` frame rate · `f` fullscreen · `r` reload shaders · `h` help and current settings
+
+For a repeatable comparison, keep rotation and ring time fixed and change one parameter:
 
 ```sh
-.build/release/PolychoraPreview --snapshot out.png --kind 600 --stereo 1 --time 12 --theme Ink --size 1600x1000
+p=.build/release/PolychoraPreview
+$p --snapshot out.png --surfaces cells --cell-material resin --kind 120 --stereo 1 --time 20 --highlight 1 --theme Ink --inset 0.92
+$p --snapshot fly.png --surfaces cells --cell-material resin --timeline 937 --overlay compact
+$p --bench --cell-material resin --kind 600 --size 3456x2234 --frames 120
 ```
+
+`--stereo` runs from 0 (perspective) to 1 (stereographic). `--time` sets rotation seconds; `--highlight` sets ring and Disco seconds. `--timeline` replays the slideshow at 60 Hz from the first polytope, or repeats just `--kind` if specified. The other clocks can still be overridden. Snapshots and benchmarks share `--kind`, `--size`, `--theme`, `--detail 0|1|2`, `--intensity`, `--opacity`, `--cell-material` and `--inset` (1 = exact). Benchmarks measure GPU time for all surfaces in both projections, excluding ten warm-up frames.
+
+**Resin controls.** Find `kResinAbsorption` in `Shaders/Polychora.metal`. Each `float2` is **(perspective crystal, stereographic candy)**, blended during the morph. Start with `kResinFill` for haze, `kResinAbsorption` for depth of colour and `kResinFacet` for contrast between facets. `kResinReturn` and `kResinRim` light the interior; `kResinGloss` controls white highlights. `kResinEdge`, `kResinEdgeWidth` and `kResinEdgeTint` control the edge accents. For theme-specific changes, edit `Theme.Resin` (`scatter`, `filter`, `edgeLight`, `edgeDark`) and the cell palette in `Sources/PolychoraRender/Theme.swift`, then rebuild.
 
 ## Layout
 
@@ -40,7 +53,8 @@ Headless render, for comparing looks:
 | `Sources/PolytopeKit` | Geometry: vertex sets, edges/faces/cells, Hopf-aligned rotations, ring orbits |
 | `Sources/PolychoraRender` | Metal renderer, slideshow timeline, themes, settings, overlay; `PolychoraView` is host-agnostic |
 | `Shaders/Polychora.metal` | All shaders; runtime-compiled in the preview, precompiled `.metallib` in the saver |
-| `Sources/PolychoraSaver` | `ScreenSaverView` subclass + options sheet; thin wrapper around `PolychoraView` |
+| `Sources/PolychoraAppex`, `Sources/PolychoraHost` | ExtensionKit screensaver and its containing app |
+| `Sources/PolychoraSaver` | Legacy `ScreenSaverView` wrapper around `PolychoraView` |
 | `Sources/PolychoraPreview` | Dev app and snapshot tool |
 | `Resources/` | Saver `Info.plist`, thumbnails (`make thumbnail`) |
 
@@ -52,13 +66,16 @@ Headless render, for comparing looks:
 
 **Motion.** Each polytope rotates by its *natural* one-parameter group: left multiplication by exp(θu) for a quaternion axis u through a vertex of 2T/2I/Q₈ (an isoclinic rotation whose orbits are Hopf circles), or the (θ, 2θ) Petrie double rotation for the 5-cell. One period maps the polytope onto itself, so rings of edges slide along themselves. Edges whose endpoints share an orbit are coloured by ring, which makes the Hopf great circles visible. A slow drift in four planes varies the view.
 
-**Fly-through.** After each view's rotation phase (optionally only for the 120- and 600-cell), the rotation eases to a stop. The camera then travels to the projection centre, pans 360° about the vertical axis, and withdraws along the same path. Every move uses an eased trapezoidal velocity profile: accelerate, cruise, decelerate to rest. Rotation spins back up in the next phase. Four speed sliders (¼×–4×, log-scaled):
+**Fly-through.** After each view's rotation phase (optionally only for the 120- and 600-cell), the rotation eases to a stop. The camera then travels to the projection centre, pans 360° about the vertical axis, and withdraws along the same path. Every move uses an eased trapezoidal velocity profile: accelerate, cruise, decelerate to rest. Rotation spins back up in the next phase. Five speed sliders (¼×–4×, log-scaled):
 - *Animation speed* scales the still-camera phases: rotation hold (60 s), fades and morph.
 - *Pan speed* scales the 360° pan (36 s).
 - *Motion speed* scales the camera's approach and withdraw (9 s each).
 - *Rotation speed* sets ω. Spin-up and spin-down use an angular acceleration proportional to √ω, so they last 2 s × √(rotation speed).
+- *Ring speed* scales the hold (4 s), leaving the hand-over at 2 s. If the hand-over cannot finish before a camera move, the current ring stays fully visible until rotation resumes.
 
-**Rendering.** Two passes per frame. The background and the steel frame render with 4× MSAA, and colour and depth resolve to single-sample textures. Faces or cells then render at 1× over the resolved frame into weighted blended OIT accumulators (McGuire & Bavoil 2013), depth-tested against the resolved depth. The transparent surfaces have deep overdraw and soft edges, so blending them once per pixel rather than per sample saves about a third of their cost. The options sheet's *Target frame rate* (default 60) caps the display link.
+**Rendering.** The background and steel frame render with optional MSAA (4× by default). Faces or cells render at 1× over the resolved frame using weighted blended order-independent transparency (McGuire & Bavoil 2013). Curved tubes and faces tessellate by edge length and detail level. Frames last a whole number of refreshes: a 30 fps target on a 144 Hz display gives 28.8 fps.
+
+**Cells.** One ring is active at a time. Each cell draws its back faces immediately before its fronts, so other cells cannot displace its exit depths. Acrylic has a soft diffuse body. Clear resin filters the frame by optical thickness and uses the nearest exit normal to approximate an internal reflection without blurring or displacing the frame behind it. Inset cells shrink about their 4D centroids to separate adjacent solids (`PolychoraSettings.insetScale`, 0.92); the default keeps shared faces coincident.
 
 **Options.** The sheet has four tabs: General, Colors, Tempo and Advanced. Polytopes sit in a taxonomy (`Taxonomy.swift`). Each node is hidden, view only, or view and fly-through, and inherits its parent's mode unless set; each node also takes an even share of its parent's hue range. Only the six convex regular polychora render so far, so the tree view stays hidden and the Fly-through popup writes presets into it. Per-theme *Color intensity* multiplies surface chroma; *Opacity* multiplies optical density, mapping α to 1 − (1 − α)^k so it never exceeds 1. *Disco palette* gives every face and cell its own hue, a golden angle apart, drifting while the polytope rotates.
 
@@ -68,4 +85,4 @@ The legacy `.saver` works around `legacyScreenSaver` bugs. Rendering runs from t
 
 ## Background
 
-XScreenSaver's `Polytopes` (2003) covers the same six objects but looks and moves poorly by current standards. The private `.appex` screensaver API (Aerial 4, [AppexSaverMinimal](https://github.com/AerialScreensaver/AppexSaverMinimal)) avoids the legacy host's bugs. It is the fallback if those bugs become unmanageable.
+XScreenSaver's `Polytopes` (2003) covers the same six objects. Polychora uses the private `.appex` API by default to avoid the legacy host's multi-display sizing bugs.

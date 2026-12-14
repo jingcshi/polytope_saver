@@ -31,7 +31,7 @@ public final class PolychoraView: NSView, MTKViewDelegate {
             renderer.surfaceAdjust = newValue.adjust(for: renderer.theme.name)
             renderer.disco = newValue.disco
             renderer.cellMaterial = newValue.cellMaterial
-            renderer.experiments = newValue.experiments
+            renderer.cellInset = newValue.insetCells ? PolychoraSettings.insetScale : 1
             renderer.detail = newValue.detail
             if !isPreview { configureOutput(samples: newValue.msaa, hdr: newValue.hdr) }
             overlay.theme = renderer.theme
@@ -209,7 +209,7 @@ public final class PolychoraView: NSView, MTKViewDelegate {
         // advance by whole intervals so motion steps evenly (visible as judder in pans below 120 fps).
         let refresh = coveredScreen?.maximumFramesPerSecond ?? 60
         let fps = PolychoraSettings.effectiveFPS(target: view.preferredFramesPerSecond, refresh: refresh > 0 ? refresh : 60)
-        let interval = 1 / Double(fps)
+        let interval = 1 / fps
         let dt = lastTime.map { min(max(1, ((now - $0) / interval).rounded()) * interval, 0.1) } ?? 0
         lastTime = now
         if !paused { slideshow.advance(by: dt) }

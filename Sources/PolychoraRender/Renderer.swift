@@ -38,7 +38,6 @@ struct Uniforms {
     var discoCell: SIMD4<Float>
     var selection: SIMD4<Float>
     var selectionEdges: SIMD4<Float>
-    var experiment: SIMD4<Float>
     var resin: SIMD4<Float>
 }
 
@@ -76,9 +75,8 @@ public final class Renderer {
     public var surfaceAdjust = PolychoraSettings.SurfaceAdjust()
     public var disco = false
     public var cellMaterial: PolychoraSettings.CellMaterial = .acrylic
-    public var experiments = PolychoraSettings.Experiments()
-    /// Scale of inset cells about their 4D centroids.
-    public var cellInset: Float = 0.95
+    /// Scale around each 4D centroid; 1 preserves exact shared faces.
+    public var cellInset: Float = 1
     /// Disco hues turn by this many degrees per second of highlight-clock time.
     static let discoDrift = 6.0
     public var detail: PolychoraSettings.Detail = .medium {
@@ -110,16 +108,16 @@ public final class Renderer {
     /// The accumulation targets are memoryless: they live in tile memory for the duration of the pass.
     static let accumFormat = MTLPixelFormat.rgba16Float
     static let revealFormat = MTLPixelFormat.r16Float
-    /// The four nearest cell back-face distances per pixel, for exact cell thickness (memoryless too).
+    /// Up to four exits of the current cell per ray (a curved projection can intersect it repeatedly).
     static let backsFormat = MTLPixelFormat.rgba32Float
-    /// The cell ID of each of those back faces.
-    static let backIDsFormat = MTLPixelFormat.rgba16Float
+    /// Nearest exit normal (xyz) and owner of the exit list (w). No clear between cells.
+    static let backSurfaceFormat = MTLPixelFormat.rgba16Float
     /// Π of the coloured transmittance of clear resin cells, which filter what lies behind them.
     static let transmitFormat = MTLPixelFormat.rgba16Float
 
     /// Single-sample targets of the transparent pass: OIT accumulators, cell back faces, and the
     /// frame's depth, resolved from the multisampled pass so the tubes still hide the glass behind them.
-    private struct TransparentTargets { let accum, reveal, backs, backIDs, transmit, depth: MTLTexture }
+    private struct TransparentTargets { let accum, reveal, backs, backSurface, transmit, depth: MTLTexture }
     private var transparentTargets: TransparentTargets?
 
     private func transparentTargets(width: Int, height: Int) -> TransparentTargets {
@@ -131,7 +129,7 @@ public final class Renderer {
             return device.makeTexture(descriptor: d)!
         }
         let t = TransparentTargets(accum: make(Self.accumFormat, .memoryless), reveal: make(Self.revealFormat, .memoryless),
-                                   backs: make(Self.backsFormat, .memoryless), backIDs: make(Self.backIDsFormat, .memoryless),
+                                   backs: make(Self.backsFormat, .memoryless), backSurface: make(Self.backSurfaceFormat, .memoryless),
                                    transmit: make(Self.transmitFormat, .memoryless),
                                    depth: make(Self.depthFormat, .private))
         transparentTargets = t
@@ -153,11 +151,10 @@ public final class Renderer {
         let grid: Mesh
         /// Edge tubes outside pure perspective, where edges project to arcs.
         let tube: Mesh
-        /// Every cell's faces at full size (the shader scales them by `kCellScale`); info.x is the highlight
-        /// group (Hopf ring, or the cell itself without rings), info.y the cell index.
+        /// Every cell's faces at full size; info.xy = highlight group and cell index.
         let cellTris: MTLBuffer
-        /// `cellTris` is sorted by highlight group; each group's instance range.
-        let groupRanges: [Range<Int>]
+        /// One contiguous instance range per cell, grouped by highlight ring.
+        let groupRanges: [[Range<Int>]]
         var highlightGroups: Int { groupRanges.count }
         let cellGrid: Mesh
         /// Unrotated 4D centroid of each cell (not normalised).
@@ -256,7 +253,7 @@ public final class Renderer {
                 d.colorAttachments[1].pixelFormat = Self.accumFormat
                 d.colorAttachments[2].pixelFormat = Self.revealFormat
                 d.colorAttachments[3].pixelFormat = Self.backsFormat
-                d.colorAttachments[4].pixelFormat = Self.backIDsFormat
+                d.colorAttachments[4].pixelFormat = Self.backSurfaceFormat
                 d.colorAttachments[5].pixelFormat = Self.transmitFormat
                 if !backs { d.colorAttachments[3].writeMask = []; d.colorAttachments[4].writeMask = [] }
                 if !accumulate { d.colorAttachments[5].writeMask = [] }
@@ -349,23 +346,28 @@ public final class Renderer {
             }
         }
         let centroids = p.cells.map { c in c.reduce(Vec4.zero) { $0 + p.vertices[$1] } / Double(c.count) }
-        var groups = [[Instance]](repeating: [], count: groupCount)
+        var cellFaces = [[Instance]](repeating: [], count: p.cells.count)
         for (fi, face) in p.faces.enumerated() {
             for cell in [p.faceCells[fi].x, p.faceCells[fi].y] {
                 let group = byRing ? p.cellRing[cell] : cell
                 for k in 1..<(face.count - 1) {
                     // Which sides of this fan triangle are sides of the face: bit 0 a–b, 1 b–c, 2 c–a.
                     let sides = (k == 1 ? 1 : 0) | 2 | (k == face.count - 2 ? 4 : 0)
-                    groups[group].append(Instance(a: f4(p.vertices[face[0]]), b: f4(p.vertices[face[k]]),
+                    cellFaces[cell].append(Instance(a: f4(p.vertices[face[0]]), b: f4(p.vertices[face[k]]),
                                                   c: f4(p.vertices[face[k + 1]]),
                                                   info: [Float(group), Float(cell), Float(sides), 0]))
                 }
             }
         }
-        let cellTris = groups.flatMap { $0 }
-        var groupRanges: [Range<Int>] = []
-        for g in groups { let start = groupRanges.last?.upperBound ?? 0; groupRanges.append(start..<(start + g.count)) }
-        func buffer<T>(_ a: [T]) -> MTLBuffer {
+        var cellTris: [Instance] = []
+        let groupRanges = groupCells.map { cells in
+            cells.map { cell in
+                let start = cellTris.count
+                cellTris.append(contentsOf: cellFaces[cell])
+                return start..<cellTris.count
+            }
+        }
+        func buffer<T: BitwiseCopyable>(_ a: [T]) -> MTLBuffer {
             device.makeBuffer(bytes: a, length: MemoryLayout<T>.stride * a.count)!
         }
         // Same grid spacing on S³ for every polytope (≈ 0.04 of the unit radius), so large
@@ -423,7 +425,7 @@ public final class Renderer {
         // Joints take the tube colour too, so the frame stays one casting.
         let metal = frameColored ? colors.edge : t.edge
         let sel = selection(frame, m)
-        let drift = Float((frame.highlight * frame.highlightSlotSeconds * Self.discoDrift).truncatingRemainder(dividingBy: 360))
+        let drift = Float((frame.discoTime * Self.discoDrift).truncatingRemainder(dividingBy: 360))
         func c(_ v: SIMD3<Float>) -> SIMD4<Float> { SIMD4<Float>(v, 1) }
         // EDR: highlights roll off towards min(theme peak, display headroom); the highlight gain only
         // applies to the extent the display has headroom, so SDR output is unchanged.
@@ -452,15 +454,12 @@ public final class Renderer {
             metalTint: [t.metal.tint, 0, 0, 0],
             glass: [t.glass.glassAlpha, t.glass.bubbleAlpha, t.glass.seam, density],
             cellColor: t.cellColor(hue: hue, intensity: intensity),
-            // Phase wrapped per group cycle to keep float precision over long sessions.
-            cells: [Float(frame.highlight.truncatingRemainder(dividingBy: Double(m.highlightGroups))),
-                    Float(m.highlightGroups), Float(frame.highlightHandoverStart), density],
+            cells: [cellInset, 0, 0, density],
             // Themes keep face chroma low for one tint; a mosaic of hues needs more to tell them apart.
             disco: [disco ? 1 : 0, drift, t.signature.faceL, max(t.signature.faceC, 0.12) * intensity],
             discoCell: [t.cells.L, t.cells.C * intensity, hue, cellMaterial == .resin ? 1 : 0],
             selection: [Float(sel.a), Float(sel.b), sel.volume.a, sel.volume.b],
             selectionEdges: [sel.edges.a, sel.edges.b, surfaces == .cells ? Float(frame.focus) : 0, t.dimmedContrast],
-            experiment: [experiments.insetCells ? cellInset : 1, 1, 0, 0],
             resin: [t.resin.scatter, t.resin.filter, t.resin.edgeLight, t.resin.edgeDark])
     }
 
@@ -529,7 +528,7 @@ public final class Renderer {
         for (i, tex, clear) in [(1, t.accum, MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)),
                                 (2, t.reveal, MTLClearColor(red: 1, green: 1, blue: 1, alpha: 1)),
                                 (3, t.backs, MTLClearColor(red: 1e9, green: 1e9, blue: 1e9, alpha: 1e9)),    // kNoBack
-                                (4, t.backIDs, MTLClearColor(red: -1, green: -1, blue: -1, alpha: -1)),
+                                (4, t.backSurface, MTLClearColor(red: 0, green: 0, blue: 0, alpha: -1)),
                                 (5, t.transmit, MTLClearColor(red: 1, green: 1, blue: 1, alpha: 1))] {
             let a = second.colorAttachments[i]!
             a.texture = tex
@@ -558,19 +557,20 @@ public final class Renderer {
             enc.setVertexBuffer(m.cellAnchors, offset: 0, index: 4)
             enc.setVertexBuffer(m.cellGrid.vertices, offset: 0, index: 0)
             enc.setVertexBuffer(m.cellTris, offset: 0, index: 1)
-            // Only the highlighted ring is drawn, plus the next one during the hand-over (as in cell_vs).
+            // Finish a cell before starting the next: no overlapping neighbour can evict its exits.
+            // Staged hand-overs never draw two volumes at once.
             let sel = selection(frame, m)
-            let groups = sel.b == sel.a ? [sel.a] : [sel.a, sel.b]
-            // Back faces first: the front faces read their distances.
-            for pipeline in [p.cellBack, p.cell] {
-                enc.setRenderPipelineState(pipeline)
-                // Back faces record cell exits regardless of the frame in front of them.
-                enc.setDepthStencilState(pipeline === p.cellBack ? depthOff : depthRead)
-                for g in groups {
-                    let r = m.groupRanges[g]
-                    enc.drawIndexedPrimitives(type: .triangle, indexCount: m.cellGrid.indexCount, indexType: .uint32,
-                                              indexBuffer: m.cellGrid.indices, indexBufferOffset: 0,
-                                              instanceCount: r.count, baseVertex: 0, baseInstance: r.lowerBound)
+            for (g, weight) in [(sel.a, sel.volume.a), (sel.b, sel.volume.b)] where weight > 0 {
+                for r in m.groupRanges[g] {
+                    func drawCell(_ pipeline: MTLRenderPipelineState, depth: MTLDepthStencilState) {
+                        enc.setRenderPipelineState(pipeline)
+                        enc.setDepthStencilState(depth)
+                        enc.drawIndexedPrimitives(type: .triangle, indexCount: m.cellGrid.indexCount, indexType: .uint32,
+                                                  indexBuffer: m.cellGrid.indices, indexBufferOffset: 0,
+                                                  instanceCount: r.count, baseVertex: 0, baseInstance: r.lowerBound)
+                    }
+                    drawCell(p.cellBack, depth: depthOff)
+                    drawCell(p.cell, depth: depthRead)
                 }
             }
         }
@@ -615,6 +615,7 @@ public final class Renderer {
             encode(show.frame(), pass: pass, size: CGSize(width: width, height: height), commandBuffer: cb)
             cb.commit()
             cb.waitUntilCompleted()
+            guard cb.status == .completed else { break }
             times.append((cb.gpuEndTime - cb.gpuStartTime) * 1000)
         }
         return times
@@ -628,6 +629,7 @@ public final class Renderer {
         encode(frame, pass: pass, size: CGSize(width: width, height: height), commandBuffer: cb)
         cb.commit()
         cb.waitUntilCompleted()
+        guard cb.status == .completed else { return nil }
 
         var bytes = [UInt8](repeating: 0, count: width * height * 4)
         resolve.getBytes(&bytes, bytesPerRow: width * 4, from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)

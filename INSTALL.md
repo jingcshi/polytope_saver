@@ -25,7 +25,18 @@ To pick it by hand instead, choose **Polychora** under **System Settings → Wal
 
 ## Options
 
-**System Settings → Wallpaper → Screen Saver**, select Polychora, then **Options…**:
+In **System Settings → Wallpaper → Screen Saver**, select Polychora, then **Options…**.
+
+### Current source builds
+
+If the sheet has four tabs, each has its own restore button. **General** can also restore all settings.
+
+- **General:** choose projection, fly-through, theme, surfaces, info card and clock. With **Cells**, choose **Acrylic** for a softer body or **Clear resin** for faceted crystal in perspective and glossy candy in stereographic. **Inset cells** opens small gaps between neighbours. Leave it off for exact shared faces.
+- **Colors:** change each polytope's hue, give each face or cell a drifting hue with **Disco palette**, or apply colours to the frame. **Color intensity** and **Opacity** are saved separately for each theme.
+- **Tempo:** adjust animation (holds, fades and morph), pan, camera motion, rotation and ring speed. Ring speed changes the time spent on one ring, not the two-second hand-over.
+- **Advanced:** choose frame antialiasing, surface detail, HDR (EDR) output and target frame rate. Enable **Show frame rate** to check performance.
+
+### Published 1.0.0 download
 
 | Option | What it does |
 | --- | --- |
@@ -38,7 +49,9 @@ To pick it by hand instead, choose **Polychora** under **System Settings → Wal
 | Target frame rate | 30 to 180 fps, default 60 |
 | Show info card / clock / frame rate | Text overlays |
 
-**Choosing a frame rate.** Hover over the slider for a reminder. A display can only show whole divisors of its refresh rate, so other values drop to the next lower one: 90 fps on a 120 Hz display runs at 60. Higher rates draw more power and heat. 60 is smooth on any Apple Silicon Mac. 120 makes the camera pans fully smooth on a ProMotion or other 120 Hz display, if the GPU keeps up. **Faces** is the most demanding surface style. On a base M1 or M2, try **Cells** or **None** first if 60 fps isn't sustained (turn on *Show frame rate* to check).
+### Choosing a frame rate
+
+The target defaults to 60 fps. For even motion, Polychora holds each frame for a whole number of display refreshes: a 90 fps target on a 120 Hz display runs at 60. Current source builds also preserve fractional rates, such as 28.8 fps for a 30 fps target on a 144 Hz display. Higher rates draw more power. If **Faces** cannot sustain the desired rate, try **Cells** or **None**.
 
 ## Uninstall
 

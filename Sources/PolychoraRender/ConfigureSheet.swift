@@ -34,6 +34,7 @@ public final class ConfigureSheet: NSObject {
     private let theme = NSPopUpButton()
     private let surfaces = NSPopUpButton()
     private let cellMaterial = NSPopUpButton()
+    private let inset = NSButton(checkboxWithTitle: "Inset cells", target: nil, action: nil)
     private let info = NSButton(checkboxWithTitle: "Show info card", target: nil, action: nil)
     private let clock = NSButton(checkboxWithTitle: "Show clock", target: nil, action: nil)
     private lazy var tree = PolytopeTreeView(width: 420, height: 220)
@@ -63,11 +64,6 @@ public final class ConfigureSheet: NSObject {
     private let targetFPS = ConfigureSheet.fpsSlider()
     private let fpsReadout = ConfigureSheet.caption("")
     private let fps = NSButton(checkboxWithTitle: "Show frame rate", target: nil, action: nil)
-
-    // Experiments, in `PolychoraSettings.Experiments.paths` order.
-    private let experimentBoxes = [
-        "Inset cells (95%, not exact geometry)",
-    ].map { NSButton(checkboxWithTitle: $0, target: nil, action: nil) }
 
     // MARK: Controls
 
@@ -209,7 +205,8 @@ public final class ConfigureSheet: NSObject {
         Self.popup(theme, Theme.all, \.name)
         Self.popup(surfaces, PolychoraSettings.Surfaces.allCases, \.label)
         Self.popup(cellMaterial, PolychoraSettings.CellMaterial.allCases, \.label)
-        cellMaterial.toolTip = "Material of the cells, when Surfaces is set to Cells."
+        cellMaterial.toolTip = "Acrylic has a soft body. Clear resin changes from faceted crystal to glossy hard candy."
+        inset.toolTip = "Shrink each cell around its centre to separate neighbours. Off preserves exact geometry."
         surfaces.target = self
         surfaces.action = #selector(surfacesChanged)
         Self.popup(msaa, PolychoraSettings.msaaSteps) { $0 == 1 ? "Off" : "\($0)× MSAA" }
@@ -223,7 +220,7 @@ public final class ConfigureSheet: NSObject {
         var general: [[NSView]] = (first + [("Projection:", projection), ("Theme:", theme), ("Surfaces:", surfaces),
                                 ("Cells:", cellMaterial)])
             .map { [NSTextField(labelWithString: $0.0), $0.1] }
-        general += [info, clock].map { [NSGridCell.emptyContentView, $0] }
+        general += [inset, info, clock].map { [NSGridCell.emptyContentView, $0] }
 
         var colors: [[NSView]] = [[Self.heading("Signature colors"), NSGridCell.emptyContentView]]
         var colorSliders: [(NSTextField, NSView)] = []
@@ -273,10 +270,9 @@ public final class ConfigureSheet: NSObject {
         targetFPS.action = #selector(targetFPSChanged)
         fpsReadout.textColor = .labelColor
         let fpsTip = """
-            Frames per second to aim for. A display only shows whole divisors of its refresh rate, so other \
-            values fall back to the next lower one (90 on a 120 Hz display runs at 60). Check your display's \
-            refresh rate and your Mac's graphics performance before choosing above 60: higher rates draw more \
-            power and heat.
+            For smooth motion, each frame lasts a whole number of display refreshes. The actual rate may be \
+            lower than the target: 90 fps on a 120 Hz display runs at 60 fps, and 30 fps on a 144 Hz display \
+            runs at 28.8 fps. Higher rates use more power and generate more heat.
             """
         fpsLabel.toolTip = fpsTip
         targetFPS.toolTip = fpsTip
@@ -289,14 +285,6 @@ public final class ConfigureSheet: NSObject {
                                                               Self.caption("\(steps.last!)")])])
         advanced.append([NSGridCell.emptyContentView, fps])
 
-        let note = Self.caption("Trials from the rendering review, applying with Surfaces set to Cells.")
-        note.preferredMaxLayoutWidth = 300
-        note.lineBreakMode = .byWordWrapping
-        let experimentList = NSStackView(views: [Self.heading("Trials")] + experimentBoxes + [note])
-        experimentList.orientation = .vertical
-        experimentList.alignment = .leading
-        experimentList.spacing = 8
-        experimentList.setCustomSpacing(12, after: experimentBoxes.last!)
         let restore = { (sel: Selector) in [Self.button("Restore this tab", self, sel)] }
         let pages: [(String, NSView)] = [
             ("General", Self.page(Self.grid(general), restore: restore(#selector(restoreGeneral)) + all)),
@@ -304,7 +292,6 @@ public final class ConfigureSheet: NSObject {
             ("Tempo", Self.page(Self.grid(tempo, sliders: tempoSliders), restore: restore(#selector(restoreTempo)))),
             ("Advanced", Self.page(Self.grid(advanced, sliders: [(fpsLabel, targetFPS)]),
                                    restore: restore(#selector(restoreAdvanced)))),
-            ("Experiments", Self.page(experimentList, restore: restore(#selector(restoreExperiments)))),
         ]
         tabBar.segmentCount = pages.count
         for (i, (title, _)) in pages.enumerated() { tabBar.setLabel(title, forSegment: i) }
@@ -375,6 +362,7 @@ public final class ConfigureSheet: NSObject {
         theme.selectItem(withTitle: s.theme)
         surfaces.selectItem(at: PolychoraSettings.Surfaces.allCases.firstIndex(of: s.surfaces) ?? 1)
         cellMaterial.selectItem(at: s.cellMaterial.rawValue)
+        inset.state = s.insetCells ? .on : .off
         surfacesChanged()
         info.state = s.showInfo ? .on : .off
         clock.state = s.showClock ? .on : .off
@@ -398,9 +386,6 @@ public final class ConfigureSheet: NSObject {
         targetFPS.doubleValue = Double(PolychoraSettings.targetFPSSteps.firstIndex(of: s.targetFPS)
                                        ?? PolychoraSettings.targetFPSSteps.firstIndex(of: 60)!)
         fps.state = s.showFPS ? .on : .off
-        for (box, path) in zip(experimentBoxes, PolychoraSettings.Experiments.paths) {
-            box.state = s.experiments[keyPath: path] ? .on : .off
-        }
         targetFPSChanged()
         hueChanged()
     }
@@ -411,6 +396,7 @@ public final class ConfigureSheet: NSObject {
         let s = surfaces.indexOfSelectedItem, cases = PolychoraSettings.Surfaces.allCases
         settings.surfaces = cases.indices.contains(s) ? cases[s] : .faces
         settings.cellMaterial = .init(rawValue: cellMaterial.indexOfSelectedItem) ?? .acrylic
+        settings.insetCells = inset.state == .on
         settings.showInfo = info.state == .on
         settings.showClock = clock.state == .on
         if Self.showsPolytopeTree {
@@ -438,9 +424,6 @@ public final class ConfigureSheet: NSObject {
         settings.detail = .init(rawValue: detail.indexOfSelectedItem) ?? .medium
         settings.targetFPS = PolychoraSettings.targetFPSSteps[targetFPS.integerValue]
         settings.showFPS = fps.state == .on
-        for (box, path) in zip(experimentBoxes, PolychoraSettings.Experiments.paths) {
-            settings.experiments[keyPath: path] = box.state == .on
-        }
     }
 
     private func loadAdjust() {
@@ -477,6 +460,7 @@ public final class ConfigureSheet: NSObject {
     @objc private func surfacesChanged() {
         let s = surfaces.indexOfSelectedItem, cases = PolychoraSettings.Surfaces.allCases
         cellMaterial.isEnabled = cases.indices.contains(s) && cases[s] == .cells
+        inset.isEnabled = cellMaterial.isEnabled
     }
 
     @objc private func targetFPSChanged() {
@@ -493,7 +477,6 @@ public final class ConfigureSheet: NSObject {
     @objc private func restoreColors() { restore { $0.restoreColors() } }
     @objc private func restoreTempo() { restore { $0.restoreTempo() } }
     @objc private func restoreAdvanced() { restore { $0.restoreAdvanced() } }
-    @objc private func restoreExperiments() { restore { $0.restoreExperiments() } }
     @objc private func restoreAll() { restore { $0.restoreAll() } }
 
     private func close() {

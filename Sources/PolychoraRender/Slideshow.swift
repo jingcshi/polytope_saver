@@ -16,11 +16,10 @@ public struct FrameState {
     public var yaw: Double = 0
     public var stage: Stage = .view
     /// Cell highlighting: the integer part picks the highlighted Hopf ring (modulo the ring count),
-    /// the fraction drives the hand-over to the next. Advances only while the polytope rotates,
-    /// independent of the speed dials.
+    /// the fraction drives the hand-over to the next.
     public var highlight: Double = 0
-    /// Seconds per highlight slot, and the fraction of a slot at which the hand-over to the next ring starts.
-    public var highlightSlotSeconds: Double = Slideshow.highlightSeconds(ringSpeed: 1)
+    /// Disco colour drift follows spin, independently of ring scheduling.
+    public var discoTime: Double = 0
     public var highlightHandoverStart: Double = Slideshow.handoverStart(ringSpeed: 1)
     /// How far the frame outside the highlighted ring is dimmed (Cells mode): 1 while viewing, 0 through
     /// a fly-through. Released during the spin-down before it, restored during the morph (or spin-up) after.
@@ -93,6 +92,7 @@ public final class Slideshow {
     /// Seconds of rotation at full spin, regardless of the speed dials: the highlight clock, which
     /// pauses whenever the polytope stops (fly-through, including the pan).
     private(set) public var highlightTime: Double = 0
+    private var ringTime: Double = 0
     private var order: [PolytopeKind] = []
     private var offset = 0
     private var stereoOverride: Double?
@@ -143,6 +143,7 @@ public final class Slideshow {
     private struct Sample {
         var spin = 1.0, stereo = 0.0, fade = 1.0, approach = 0.0, yaw = 0.0, focus = 1.0
         var stage = FrameState.Stage.view
+        var secondsToStop = Double.infinity
     }
 
     /// Stage once phase `kind` has completed, given the stage before it.
@@ -179,7 +180,7 @@ public final class Slideshow {
                 case .fadeIn:
                     s.fade = smoothstep(0, ph.duration, local)
                 case .rotate:
-                    break
+                    if list[i + 1].kind == .fly { s.secondsToStop = end - tau + dur.spin }
                 case .morph:
                     s.stereo = smoothstep(0, ph.duration, local)
                 case .fadeOut:
@@ -187,6 +188,7 @@ public final class Slideshow {
                     if i > 0, list[i - 1].kind == .fly { s.spin = 0 }
                 case .fly:
                     let d = dur.spin, a = dur.approach, pano = dur.panorama, w = dur.withdraw
+                    s.secondsToStop = max(0, d - local)
                     s.spin = rampDown(local / d)
                     s.focus = 1 - smoothstep(0, d, local)
                     if local < d {
@@ -225,16 +227,30 @@ public final class Slideshow {
 
     public func advance(by dt: Double) {
         let (i, start) = locate(timelineTime)
-        let spin = sample(cycle[i], timelineTime - start).spin
+        let state = sample(cycle[i], timelineTime - start)
+        let spin = state.spin
         timelineTime += dt
         rotationTime += dt * settings.speed * spin
         highlightTime += dt * spin
+
+        // A staged hand-over has a gap with no volume. Only start one if it can finish before
+        // the camera moves, even when spin-down itself lasts less than two seconds.
+        guard spin > 0 else { return }
+        let slot = Self.highlightSeconds(ringSpeed: settings.ringSpeed)
+        let next = (floor(ringTime / slot) + 1) * slot
+        let handover = next - Self.highlightHandoverSeconds
+        if ringTime <= handover && next - ringTime > state.secondsToStop {
+            ringTime = min(ringTime + dt, handover)
+        } else {
+            ringTime += dt
+        }
     }
 
     public func seek(timeline: Double, rotation: Double, highlight: Double? = nil) {
         timelineTime = timeline
         rotationTime = rotation
         highlightTime = highlight ?? timeline
+        ringTime = highlightTime
     }
 
     /// Jump to the next (+1) or previous (−1) polytope, fully faded in.
@@ -267,8 +283,8 @@ public final class Slideshow {
                           approach: cameraOverride?.approach ?? s.approach,
                           yaw: cameraOverride?.yaw ?? s.yaw,
                           stage: stereoOverride == nil ? s.stage : .view,
-                          highlight: highlightTime / Self.highlightSeconds(ringSpeed: settings.ringSpeed),
-                          highlightSlotSeconds: Self.highlightSeconds(ringSpeed: settings.ringSpeed),
+                          highlight: ringTime / Self.highlightSeconds(ringSpeed: settings.ringSpeed),
+                          discoTime: highlightTime,
                           highlightHandoverStart: Self.handoverStart(ringSpeed: settings.ringSpeed),
                           focus: stereoOverride == nil ? s.focus : 1)
     }

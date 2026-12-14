@@ -28,12 +28,11 @@ struct Uniforms {
     float4 metalTint;   // x: how far reflections take the base colour (0 steel, 1 brass)
     float4 glass;       // glass alpha, bubble alpha, seam brightness, optical density multiplier
     float4 cellColor;   // rgb, opacity (only the highlighted Hopf ring is drawn)
-    float4 cells;       // highlight phase, highlight groups, hand-over start (fraction of a slot), optical density multiplier
+    float4 cells;       // x: cell scale (1: exact), w: optical density multiplier
     float4 disco;       // on (0/1), hue drift (degrees), face OKLCH L, face OKLCH C
     float4 discoCell;   // cell OKLCH L, cell OKLCH C, signature hue (degrees), cell material (0 acrylic, 1 resin)
     float4 selection;   // ring A, ring B, volume weight of A, of B (the highlighted rings)
     float4 selectionEdges;  // edge weight of A, of B, dimming of the unselected frame (0…1), its kept contrast
-    float4 experiment;  // cell inset scale (1: exact), attenuate enclosing cells (0/1)
     float4 resin;       // scatter, filter strength, edge light, edge dark (per theme)
 };
 
@@ -139,18 +138,6 @@ static float3 applyFog(float3 c, float3 world, float lambda, constant Uniforms& 
     float f = exp(-u.fog.x * max(dist - 1.0, 0.0)) * poleVisibility(lambda, u);
     float3 fogColor = mix(u.bgBottom.xyz, u.bgTop.xyz, 0.5);
     return mix(fogColor, c, f);
-}
-
-static float3 shade(float3 base, float3 n, float3 world, float specK, constant Uniforms& u) {
-    float3 V = normalize(u.cameraPos.xyz - world);
-    if (dot(n, V) < 0.0) n = -n;
-    float3 L = normalize(u.lightDir.xyz);
-    float key = max(dot(n, L), 0.0);
-    float hemi = 0.5 + 0.5 * n.y;
-    float3 H = normalize(L + V);
-    float spec = pow(max(dot(n, H), 0.0), 40.0) * specK * highlightGain(u);
-    float rim = pow(1.0 - max(dot(n, V), 0.0), 3.0);
-    return base * (0.62 * key + 0.30 * hemi + 0.12) + spec + 0.25 * rim * base + u.rimLight.xyz * rim;
 }
 
 // MARK: Dissolve transition
@@ -482,6 +469,7 @@ struct CellOut {
     float3 outward;             // projected direction leaving the cell, from its 4D geometry
     float cellID [[flat]];
     float enclosing [[flat]];   // 1 for cells facing the eye in 4D, which perspective projects around the rest
+    float edgePresence [[flat]]; // suppress outline swaps at a flat projection
     float2 bary;                // position in the fan triangle (b, c weights)
     float sides [[flat]];       // which of its sides are face edges (bits a–b, b–c, c–a)
 };
@@ -495,8 +483,7 @@ vertex CellOut cell_vs(uint vid [[vertex_id]], uint iid [[instance_id]],
     Instance f = inst[iid];
     int cell = int(f.info.y + 0.5);
     float4 c0 = centroids[cell];
-    // Inset exhibit: cells shrunk about their own 4D centroid (1: exact, cells meet at shared faces).
-    float inset = u.experiment.x;
+    float inset = u.cells.x;
     float4 anchor = c0 + inset * (anchors[cell] - c0);
     float4 oa = c0 + inset * (f.a - c0), ob = c0 + inset * (f.b - c0), oc = c0 + inset * (f.c - c0);
 
@@ -532,27 +519,44 @@ vertex CellOut cell_vs(uint vid [[vertex_id]], uint iid [[instance_id]],
     o.sides = f.info.z;
     o.presence = 1.0 - smoothstep(2.5, 5.0, pc.lambda);
     float4 rc = u.rot4 * c0;
-    o.enclosing = u.experiment.y * (1.0 - u.proj.y) * smoothstep(0.6, 0.85, rc.w / max(length(rc), 1e-6));
+    o.enclosing = (1.0 - u.proj.y) * smoothstep(0.6, 0.85, rc.w / max(length(rc), 1e-6));
+    // The cell plane is dot(rc, x) = |rc|². At the projection eye (0,0,0,d)
+    // the front and rear polygons swap, including which of their edges are visible.
+    float gap = abs(rc.w - dot(rc, rc) / u.proj.x) / max(length(rc), 1e-6);
+    o.edgePresence = smoothstep(0.0, 0.018, gap + u.proj.y);
     return o;
 }
 
-// Each cell is one translucent volume whose opacity follows Beer–Lambert over its thickness along
-// the view ray. The ring's back faces are drawn first, ignoring the frame's depth, and keep per pixel
-// the four nearest back-face distances with their cell IDs in tile memory (sorted by distance); a
-// front face exits at the nearest back face of the same cell beyond it, so nested or overlapping
-// projected cells don't borrow each other's exits.
+// Each cell draws its backs then its fronts, reusing the same tile storage. A front reads
+// the nearest exit beyond it; the owner tag rejects pixels untouched by this cell's backs.
 constant float kNoBack = 1e9;
-// Clear resin. Per-theme strengths are in Theme.Resin; these shape the mechanisms.
-constant float kResinAbsorption = 3.0;      // how fast the filter saturates, per cell diameter of thickness
-constant float kResinScatterDepth = 2.0;    // how fast the scattered glow saturates with thickness
+// Resin tuning: each pair is (perspective crystal, stereographic hard candy).
+// Theme.Resin sets the colour and lighting budget for dark vs light surroundings.
+constant float2 kResinAbsorption = float2(1.65, 2.65); // saturation with optical thickness
+constant float2 kResinFacet = float2(0.43, 0.06);    // contrast between neighbouring exit facets
+constant float2 kResinFill = float2(0.11, 0.24);     // fraction of the theme's diffuse scatter
+constant float2 kResinReturn = float2(0.3, 0.18);   // coloured light from the far surface
+constant float2 kResinRim = float2(0.07, 0.32);      // grazing light through the curved wall
+constant float2 kResinGloss = float2(0.2, 0.6);    // peak white highlight
+constant float2 kResinEdge = float2(1.0, 0.55);      // polygon edge accents
+constant float kResinIOR = 1.49;
 constant float kResinEdgeWidth = 1.2;       // face-edge line half-width, pixels at 700 px viewport height
 constant float kResinEdgeTint = 0.25;       // edge light: 0 the cell colour, 1 white
-constant float kStudioSoftbox = 9.0;        // reflected studio lights, relative to the environment
-constant float kStudioStrip = 12.0;
+
+static float finish(float2 pair, float t) { return mix(pair.x, pair.y, t); }
+
+// A long polished reflection and a compact glint. The same lights sweep across curved
+// surfaces as the projection morphs; avoid a bright rectangular patch on an entire facet.
+static float studio(float3 R) {
+    float strip = 1.0 - smoothstep(0.015, 0.065, abs(R.x - 0.55 * R.z));
+    strip *= smoothstep(0.15, 0.55, R.z) * smoothstep(-0.35, 0.5, R.y);
+    float glint = pow(saturate(dot(R, normalize(float3(-0.48, 0.59, 0.65)))), 100.0);
+    return glint + 0.70 * strip;
+}
 
 struct CellBacks {
     float4 d [[color(3)]];
-    half4 id [[color(4)]];
+    half4 surface [[color(4)]];
 };
 
 static float cellFacing(CellOut in, constant Uniforms& u, thread float3& n, thread float3& V) {
@@ -563,26 +567,27 @@ static float cellFacing(CellOut in, constant Uniforms& u, thread float3& n, thre
 }
 
 fragment CellBacks cell_back_fs(CellOut in [[stage_in]], constant Uniforms& u [[buffer(0)]],
-                                float4 backs [[color(3)]], half4 ids [[color(4)]]) {
+                                float4 backs [[color(3)]], half4 surface [[color(4)]]) {
     if (in.valid < 0.999 || in.lambda > u.pole.z || in.presence * in.opacity < 1e-3) discard_fragment();
     float3 n, V;
     if (cellFacing(in, u, n, V) > 0.0) discard_fragment();
     float x = length(u.cameraPos.xyz - in.world);
     half id = half(in.cellID);
-    for (int i = 0; i < 4; i++) {    // insert into the sorted four, dropping the farthest
-        bool before = x < backs[i];
+    if (surface.w != id) backs = kNoBack;
+    if (x < backs.x) surface = half4(half3(n), id);
+    for (int i = 0; i < 4; i++) {
         float d = backs[i];
-        half k = ids[i];
-        if (before) { backs[i] = x; ids[i] = id; x = d; id = k; }
+        backs[i] = min(x, d);
+        x = max(x, d);
     }
     CellBacks o;
     o.d = backs;
-    o.id = ids;
+    o.surface = surface;
     return o;
 }
 
 fragment OITOut cell_fs(CellOut in [[stage_in]], constant Uniforms& u [[buffer(0)]],
-                        float4 backs [[color(3)]], half4 ids [[color(4)]]) {
+                        float4 backs [[color(3)]], half4 surface [[color(4)]]) {
     if (in.valid < 0.999 || in.lambda > u.pole.z || in.presence * in.opacity < 1e-3) discard_fragment();
     float3 n, V;
     float facing = cellFacing(in, u, n, V);
@@ -595,15 +600,17 @@ fragment OITOut cell_fs(CellOut in [[stage_in]], constant Uniforms& u [[buffer(0
     half id = half(in.cellID);
     float exit = kNoBack;
     for (int i = 3; i >= 0; i--) {
-        if (ids[i] == id && backs[i] > dist + 1e-4 * diameter) exit = backs[i];
+        if (surface.w == id && backs[i] > dist + 1e-4 * diameter) exit = backs[i];
     }
     float tau = (exit - dist) / diameter;
     if (exit >= kNoBack) {
-        // More than four back faces on this pixel: chord through a sphere about the cell.
+        // Perspective cells flatten to zero thickness as the projection eye crosses their
+        // supporting hyperplane. A sphere there would flash at full thickness for one frame.
+        // Only near stereographic projection can pole clipping remove a distant exit.
         float3 oc = in.centre - u.cameraPos.xyz;
         float along = dot(oc, -V);
         float b2 = max(dot(oc, oc) - along * along, 0.0);
-        tau = sqrt(saturate(1.0 - b2 / max(in.radius * in.radius, 1e-8))) / 1.7;
+        tau = smoothstep(0.8, 1.0, u.proj.y) * sqrt(saturate(1.0 - b2 / max(in.radius * in.radius, 1e-8))) / 1.7;
     }
     // Real cells are thinner than their circumsphere (a cube face-on: 1/√3 of its diameter); the
     // material constants below were tuned on the sphere's chord, so restore its density.
@@ -612,7 +619,7 @@ fragment OITOut cell_fs(CellOut in [[stage_in]], constant Uniforms& u [[buffer(0
     float3 L = normalize(u.lightDir.xyz);
     float3 H = normalize(L + V);
     float3 env = environment(reflect(-V, n), u);
-    float schlick = pow(1.0 - facing, 5.0);
+    float schlick = pow(saturate(1.0 - facing), 5.0);
     float t = smoothstep(0.0, 1.0, u.proj.y);
     float hemi = 0.5 + 0.5 * n.y;
 
@@ -638,24 +645,35 @@ fragment OITOut cell_fs(CellOut in [[stage_in]], constant Uniforms& u [[buffer(0
     float visibility = in.opacity * smoothstep(u.fog.y, u.fog.z, dist) * poleVisibility(in.lambda, u) * in.presence;
     float3 transmit = 1.0;
     if (u.discoCell.w > 0.5) {
-        // Clear resin: a coloured filter over what lies behind, its depth of colour following the
-        // thickness (Beer–Lambert), scattering only a little light of its own. Its form comes from
-        // reflections of two studio lights (a broad softbox above left, a narrow strip to the right)
-        // that differ between neighbouring facets. Same in both projections.
-        float3 R = reflect(-V, n);
-        float az = atan2(R.x, R.z), el = asin(clamp(R.y, -1.0, 1.0));
-        float box = smoothstep(-0.95, -0.88, az) * (1.0 - smoothstep(-0.25, -0.18, az))
-                  * smoothstep(0.30, 0.38, el) * (1.0 - smoothstep(0.85, 0.92, el));
-        float strip = smoothstep(0.50, 0.53, az) * (1.0 - smoothstep(0.58, 0.61, az))
-                    * smoothstep(-0.35, -0.25, el) * (1.0 - smoothstep(0.85, 0.95, el));
-        float fresnel = 0.04 + 0.96 * schlick;
-        // Studio lights are far brighter than the surroundings, so they show even at face-on reflectance.
-        float3 refl = fresnel * (0.5 * env + (kStudioSoftbox * box + kStudioStrip * strip) * highlightGain(u));
-        // Filter strength saturates with thickness but keeps the hue (a power of the colour would drift
-        // towards its strongest channel, ringing thick cells in another colour).
+        // Approximate one internal bounce with the exit normal on the original view ray.
+        // This preserves sharp frame lines through the material; no screen-space refraction.
+        // Never borrow the nearest normal for a different interval or a clipped exit.
+        bool matched = exit < kNoBack && exit == backs.x;
+        float3 back = matched ? normalize(float3(surface.xyz)) : -n;
+        float3 T = refract(-V, n, 1.0 / kResinIOR);
+        float3 bounce = reflect(T, back);
+        float critical = sqrt(1.0 - 1.0 / (kResinIOR * kResinIOR));
+        float internal = 1.0 - smoothstep(critical - 0.08, critical + 0.08, dot(T, back));
+        float facet = 0.12 + 0.70 * smoothstep(-0.30, 0.78, bounce.y) + 0.18 * studio(bounce);
+        float path = tau * u.cells.w * bodyScale;
+        float returning = matched ? finish(kResinReturn, t) * facet * (0.35 + 0.65 * internal) : 0.0;
+        float rim = finish(kResinRim, t) * pow(saturate(1.0 - facing), 1.6);
         float3 filter = in.color / max(max(in.color.r, in.color.g), max(in.color.b, 1e-3));
-        float strength = u.resin.y * (1.0 - exp(-kResinAbsorption * tau * u.cells.w * bodyScale));
-        float scatter = u.resin.x * (1.0 - exp(-kResinScatterDepth * tau)) * u.cells.w * bodyScale;
+        float3 colour = saturate(1.0 - 1.45 * (1.0 - filter));
+        float3 inside = colour * (returning + rim) * (1.0 - exp(-6.0 * path));
+
+        // White surface reflections are independent of the dye. Round forms carry a
+        // stronger glint; the internal reflection changes abruptly across planar facets.
+        float3 R = reflect(-V, n);
+        // A curved reflection band rolls around the candy independently of the glint.
+        float band = 1.0 - smoothstep(0.025, 0.14, abs(R.y - 0.20 * R.x - 0.60));
+        float specular = studio(R) + t * 0.54 * band * smoothstep(-0.20, 0.65, R.z);
+        float3 refl = (0.02 + 0.32 * schlick) * env + finish(kResinGloss, t) * specular * highlightGain(u);
+        float solid = smoothstep(0.0, 0.045, path);
+        float facetContrast = matched ? finish(kResinFacet, t) * solid : 0.0;
+        float depthTint = 1.0 - exp(-finish(kResinAbsorption, t) * path);
+        float strength = u.resin.y * mix(depthTint, 0.90 - 0.55 * facet, facetContrast);
+        float scatter = u.resin.x * finish(kResinFill, t) * (1.0 - exp(-2.0 * path));
         // Face edges, a few pixels wide: glass shows its edges bright against dark surroundings and
         // dark against light ones. With exact cells they lie under the frame's tubes.
         float3 e = float3(in.bary.y, 1.0 - in.bary.x - in.bary.y, in.bary.x);
@@ -665,12 +683,15 @@ fragment OITOut cell_fs(CellOut in [[stage_in]], constant Uniforms& u [[buffer(0
         for (uint i = 0; i < 3; i++) {
             if (sides & (1u << i)) edge = max(edge, 1.0 - smoothstep(0.5 * kResinEdgeWidth, kResinEdgeWidth, px[i]));
         }
-        edge *= bodyScale;
-        transmit = mix(float3(1.0), filter, strength * visibility) * (1.0 - u.resin.w * edge * visibility);
+        edge *= bodyScale * finish(kResinEdge, t) * in.edgePresence;
+        float shade = facetContrast * internal * (1.0 - facet);
+        transmit = mix(float3(1.0), filter * (1.0 - shade), strength * visibility)
+                 * (1.0 - u.resin.w * edge * visibility);
         refl += u.resin.z * edge * mix(in.color, float3(1.0), kResinEdgeTint);
-        float lum = dot(refl, float3(0.2126, 0.7152, 0.0722));
-        alpha = saturate(scatter + 0.6 * lum);
-        c = (in.color * (0.85 + 0.15 * hemi) * scatter + refl) / max(alpha, 1e-3);
+        float3 light = refl + inside + in.color * scatter;
+        // Preserve the strongest channel in SDR instead of clipping saturated light to white.
+        alpha = saturate(max(light.r, max(light.g, light.b)));
+        c = light / max(alpha, 1e-3);
     }
     alpha *= visibility;
     c = toneCeiling(applyFog(ember(c, glow, u), in.world, in.lambda, u), u);

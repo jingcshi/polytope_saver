@@ -59,6 +59,52 @@ import PolytopeKit
         }
     }
 
+    @Test func flyThroughNeverFreezesBetweenRings() {
+        // The old clock stopped at 41 s: exactly halfway through the 40…42 s hand-over.
+        for (animation, rotation, ring) in [(1.5, 1.0, 1.0), (0.5, 0.25, 2.0), (1.5, 4.0, 4.0)] {
+            var s = PolychoraSettings()
+            s.polytope = .cell120
+            s.surfaces = .cells
+            s.animationSpeed = animation
+            s.speed = rotation
+            s.ringSpeed = ring
+            let show = Slideshow(settings: s, randomStart: false)
+            let stop = 61.5 / animation + 2 * rotation.squareRoot()
+            for _ in 0..<Int((stop * 60).rounded(.up)) + 1 { show.advance(by: 1.0 / 60) }
+            let f = show.frame()
+            #expect(f.stage == .flyThrough)
+            #expect(f.highlight.truncatingRemainder(dividingBy: 1) <= f.highlightHandoverStart + 1e-8)
+            show.advance(by: 53)
+            #expect(show.frame().highlight == f.highlight)
+        }
+    }
+
+    @Test func defaultCycleHoldsOneRingDuringEveryCameraMove() {
+        var s = PolychoraSettings()
+        s.surfaces = .cells
+        let show = Slideshow(settings: s, randomStart: false)
+        var stops = 0
+        var held: Double?
+        for tick in 0..<(992 * 60) {
+            if tick % 60 == 0 {
+                let f = show.frame()
+                if f.stage == .flyThrough {
+                    if let held {
+                        #expect(f.highlight == held)
+                    } else {
+                        #expect(f.highlight.truncatingRemainder(dividingBy: 1) <= f.highlightHandoverStart + 1e-8)
+                        held = f.highlight
+                        stops += 1
+                    }
+                } else {
+                    held = nil
+                }
+            }
+            show.advance(by: 1.0 / 60)
+        }
+        #expect(stops == 4)
+    }
+
     /// Rotation and the cell highlight clock stop for the whole camera move; the camera returns to rest.
     @Test func flyThroughFreezesRotation() {
         var s = PolychoraSettings()

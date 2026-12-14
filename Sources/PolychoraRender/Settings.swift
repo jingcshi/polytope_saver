@@ -64,22 +64,11 @@ public struct PolychoraSettings: Sendable {
         }
     }
 
-    /// Cell material: acrylic (thickness-shaded, morphing into jelly), or clear resin (experiment).
+    /// Acrylic morphs into jelly; clear resin morphs from crystal to hard candy.
     public enum CellMaterial: Int, CaseIterable, Sendable {
         case acrylic, resin
 
         public var label: String { self == .acrylic ? "Acrylic" : "Clear resin" }
-    }
-
-    /// Trial switches from the rendering review, each off by default (the Experiments tab).
-    public struct Experiments: Equatable, Sendable {
-        /// Cells shrunk to 95% about their 4D centroids, leaving narrow gaps (not exact geometry).
-        public var insetCells = false
-
-        public init() {}
-
-        public static let keys = ["insetCells"]
-        public static let paths: [WritableKeyPath<Experiments, Bool>] = [\.insetCells]
     }
 
     /// Tessellation density of edges, faces and cells, relative to the default.
@@ -108,6 +97,9 @@ public struct PolychoraSettings: Sendable {
     public var theme: String = Theme.ink.name
     public var surfaces: Surfaces = .faces
     public var cellMaterial: CellMaterial = .acrylic
+    public var insetCells = false
+    /// Scale around the 4D centroid when inset is enabled. Otherwise cells meet exactly.
+    public static let insetScale: Float = 0.92
     public var showInfo = true
     public var showClock = true
     /// Mode per taxonomy node; a node without one inherits from its nearest ancestor that has one.
@@ -157,25 +149,21 @@ public struct PolychoraSettings: Sendable {
     public var targetFPS = 60
     public var showFPS = false
 
-    // MARK: Experiments
-
-    public var experiments = Experiments()
-
     /// Range of the speed and surface multipliers; the options sheet maps them onto log2-scaled sliders.
     public static let speedRange: ClosedRange<Double> = 0.25...4
     /// Mainstream display refresh rates.
     public static let refreshRates = [60, 75, 100, 120, 144, 165, 180]
-    /// Values offered for `targetFPS`: every whole divisor of a mainstream refresh rate within 30…180 Hz,
-    /// since display links only run at divisors of the refresh rate (see `effectiveFPS`).
+    /// Values offered for `targetFPS`: whole-number divisors of mainstream refresh rates within 30…180 fps.
     public static let targetFPSSteps: [Int] = Array(Set(refreshRates.flatMap { r in
         (1...r / 24).filter { r % $0 == 0 }.map { r / $0 }.filter { $0 >= 30 }
     })).sorted()
 
-    /// The rate a display link actually runs at for `target` on a `refresh` Hz display: the largest
-    /// whole divisor of the refresh rate not above the target (90 on 120 Hz runs at 60).
-    public static func effectiveFPS(target: Int, refresh: Int) -> Int {
-        guard refresh > 0, target > 0 else { return max(refresh, 1) }
-        return refresh / Int((Double(refresh) / Double(target)).rounded(.up))
+    /// Fastest rate at or below the target with a whole number of refreshes per frame.
+    /// At 144 Hz, a 30 fps target takes five refreshes per frame (28.8 fps).
+    public static func effectiveFPS(target: Int, refresh: Int) -> Double {
+        guard refresh > 0, target > 0 else { return Double(max(refresh, 1)) }
+        let hz = Double(refresh)
+        return hz / ceil(hz / Double(target))
     }
 
     public init() {}
@@ -231,6 +219,7 @@ public struct PolychoraSettings: Sendable {
 
     public mutating func restoreGeneral() {
         let d = Self.defaults
+        insetCells = d.insetCells
         (projection, theme, surfaces, cellMaterial, showInfo, showClock, polytopeModes) =
             (d.projection, d.theme, d.surfaces, d.cellMaterial, d.showInfo, d.showClock, d.polytopeModes)
     }
@@ -252,10 +241,8 @@ public struct PolychoraSettings: Sendable {
         (msaa, hdr, detail, targetFPS, showFPS) = (d.msaa, d.hdr, d.detail, d.targetFPS, d.showFPS)
     }
 
-    public mutating func restoreExperiments() { experiments = Experiments() }
-
     public mutating func restoreAll() {
-        restoreGeneral(); restoreColors(); restoreTempo(); restoreAdvanced(); restoreExperiments()
+        restoreGeneral(); restoreColors(); restoreTempo(); restoreAdvanced()
     }
 
     // MARK: Persistence
@@ -267,7 +254,7 @@ public struct PolychoraSettings: Sendable {
         static let surfaces = "surfaces", pan = "panSpeed", targetFPS = "targetFPS"
         static let modes = "polytopeModes", hues = "hues", disco = "disco", frameColored = "frameColored"
         static let surfaceAdjust = "surfaceAdjust", msaa = "msaa", hdr = "hdr", detail = "detail"
-        static let cellMaterial = "cellMaterial", experiments = "experiments", ringSpeed = "ringSpeed"
+        static let cellMaterial = "cellMaterial", insetCells = "insetCells", ringSpeed = "ringSpeed"
         /// Read for migration from 1.0 only.
         static let legacyFly = "flyThrough", legacyFrameColors = "frameColors"
     }
@@ -312,9 +299,8 @@ public struct PolychoraSettings: Sendable {
         if let v = d.object(forKey: Key.msaa) as? Int, msaaSteps.contains(v) { s.msaa = v }
         if let v = d.object(forKey: Key.hdr) as? Bool { s.hdr = v }
         if let v = d.object(forKey: Key.detail) as? Int, let f = Detail(rawValue: v) { s.detail = f }
-        if let v = d.dictionary(forKey: Key.experiments) as? [String: Bool] {
-            for (k, path) in zip(Experiments.keys, Experiments.paths) { if let b = v[k] { s.experiments[keyPath: path] = b } }
-        }
+        s.insetCells = d.object(forKey: Key.insetCells) as? Bool
+            ?? d.dictionary(forKey: "experiments")?[Key.insetCells] as? Bool ?? false
         return s
     }
 
@@ -343,8 +329,7 @@ public struct PolychoraSettings: Sendable {
         d.set(msaa, forKey: Key.msaa)
         d.set(hdr, forKey: Key.hdr)
         d.set(detail.rawValue, forKey: Key.detail)
-        d.set(Dictionary(uniqueKeysWithValues: zip(Experiments.keys, Experiments.paths.map { experiments[keyPath: $0] })),
-              forKey: Key.experiments)
+        d.set(insetCells, forKey: Key.insetCells)
         d.removeObject(forKey: Key.legacyFly)
         d.removeObject(forKey: Key.legacyFrameColors)
         d.synchronize()

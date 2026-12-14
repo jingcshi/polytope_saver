@@ -10,13 +10,20 @@ import PolytopeKit
         #expect(steps[steps.count / 2] == 60)
     }
 
-    @Test func effectiveFPSFallsToNextLowerDivisor() {
+    @Test func effectiveFPSUsesWholeRefreshIntervals() {
         #expect(PolychoraSettings.effectiveFPS(target: 120, refresh: 120) == 120)
         #expect(PolychoraSettings.effectiveFPS(target: 90, refresh: 120) == 60)
         #expect(PolychoraSettings.effectiveFPS(target: 180, refresh: 60) == 60)
         #expect(PolychoraSettings.effectiveFPS(target: 60, refresh: 165) == 55)
         #expect(PolychoraSettings.effectiveFPS(target: 24, refresh: 120) == 24)
         #expect(PolychoraSettings.effectiveFPS(target: 25, refresh: 60) == 20)
+    }
+
+    @Test func effectiveFPSKeepsFractionalRates() {
+        let fps = PolychoraSettings.effectiveFPS(target: 30, refresh: 144)
+        #expect(fps == 28.8)
+        #expect(1 / fps == 5.0 / 144)
+        #expect(PolychoraSettings.effectiveFPS(target: 60, refresh: 75) == 37.5)
     }
 
     private func scratchDefaults() -> UserDefaults {
@@ -78,6 +85,22 @@ import PolytopeKit
         #expect(t.hue(of: .cell5) == 10 && t.disco && t.frameColored)
         #expect(t.adjust(for: "Sky") == .init(intensity: 2, opacity: 0.5))
         #expect(t.msaa == 2 && !t.hdr && t.detail == .high && t.targetFPS == 120)
+    }
+
+    @Test func insetMigratesAndResetsWithGeneral() {
+        let d = scratchDefaults()
+        d.set(["insetCells": true], forKey: "experiments")
+        var s = PolychoraSettings.load(from: d)
+        s.ringSpeed = 2
+        s.cellMaterial = .resin
+        s.save(to: d)
+        #expect(d.bool(forKey: "insetCells"))
+        s = .load(from: d)
+        #expect(s.cellMaterial == .resin)
+        s.restoreGeneral()
+        s.save(to: d)
+        #expect(!d.bool(forKey: "insetCells"))
+        #expect(s.cellMaterial == .acrylic && s.ringSpeed == 2)
     }
 
     @Test func migratesVersion1Keys() {

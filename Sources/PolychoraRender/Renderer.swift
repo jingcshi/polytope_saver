@@ -35,7 +35,6 @@ struct Uniforms {
     var cellColor: SIMD4<Float>
     var cells: SIMD4<Float>
     var disco: SIMD4<Float>
-    var discoCell: SIMD4<Float>
     var selection: SIMD4<Float>
     var selectionEdges: SIMD4<Float>
     var resin: SIMD4<Float>
@@ -51,10 +50,13 @@ struct Instance {
 
 public final class Renderer {
     public static let depthFormat = MTLPixelFormat.depth32Float
-    /// EDR output is float16 in extended-linear sRGB (same primaries as before, values may exceed 1);
-    /// SDR output (snapshots) is 8-bit sRGB.
+    /// Both outputs use Display P3 primaries. The 8-bit format applies the sRGB
+    /// transfer curve shared by Display P3; EDR stores extended linear values.
     public private(set) var hdr: Bool
     public var colorFormat: MTLPixelFormat { hdr ? .rgba16Float : .bgra8Unorm_srgb }
+    var colorSpace: CGColorSpace {
+        CGColorSpace(name: hdr ? CGColorSpace.extendedLinearDisplayP3 : CGColorSpace.displayP3)!
+    }
     /// Current EDR headroom of the target display (1 = SDR).
     public var headroom: Float = 1
 
@@ -79,6 +81,22 @@ public final class Renderer {
     public var cellInset: Float = 1
     /// Disco hues turn by this many degrees per second of highlight-clock time.
     static let discoDrift = 6.0
+    private var discoWheel: (lc: SIMD2<Float>, buffer: MTLBuffer)?
+
+    /// Gamut-map once per palette, not once per tessellated vertex. Metal
+    /// interpolates between adjacent degrees, including the wrap back to red.
+    private func discoColors() -> MTLBuffer {
+        let intensity = Float(surfaceAdjust.intensity)
+        let lc: SIMD2<Float> = surfaces == .cells
+            ? [theme.cells.L, theme.cells.C * intensity]
+            : [theme.signature.faceL, max(theme.signature.faceC, 0.12) * intensity]
+        if let wheel = discoWheel, wheel.lc == lc { return wheel.buffer }
+        let colors = (0...360).map { Theme.paletteColor(lc.x, lc.y, Float($0 % 360)) }
+        let buffer = device.makeBuffer(bytes: colors, length: MemoryLayout<SIMD3<Float>>.stride * colors.count)!
+        discoWheel = (lc, buffer)
+        return buffer
+    }
+
     public var detail: PolychoraSettings.Detail = .medium {
         didSet { if detail != oldValue { models.removeAll() } }
     }
@@ -421,9 +439,9 @@ public final class Renderer {
         let hue = hues[frame.kind] ?? Taxonomy.defaultHue(of: Taxonomy.id(of: frame.kind))
         let intensity = Float(surfaceAdjust.intensity), density = Float(surfaceAdjust.opacity)
         let colors = t.signatureColors(hue: hue, intensity: intensity)
-        let face = signature ? colors.face : t.face
+        let face = signature ? colors.face : linearP3(t.face)
         // Joints take the tube colour too, so the frame stays one casting.
-        let metal = frameColored ? colors.edge : t.edge
+        let metal = frameColored ? colors.edge : linearP3(t.edge)
         let sel = selection(frame, m)
         let drift = Float((frame.discoTime * Self.discoDrift).truncatingRemainder(dividingBy: 360))
         func c(_ v: SIMD3<Float>) -> SIMD4<Float> { SIMD4<Float>(v, 1) }
@@ -439,7 +457,7 @@ public final class Renderer {
             proj: [d, s, d, 0.02],
             radii: [m.edgeRadius, m.edgeRadius, Float(frame.fade), 0],
             fog: [t.fogDensity, 0.15, 0.9, signature ? t.faceAlpha * t.signature.faceAlphaScale : t.faceAlpha],
-            bgTop: c(t.backgroundTop), bgBottom: c(t.backgroundBottom),
+            bgTop: c(linearP3(t.backgroundTop)), bgBottom: c(linearP3(t.backgroundBottom)),
             edgeColor: c(metal), vertexColor: c(metal), faceColor: c(face),
             lightDir: SIMD4<Float>(t.lightDir, 0),
             palA: c(t.palette.a), palB: c(t.palette.b), palC: c(t.palette.c), palD: c(t.palette.d),
@@ -447,17 +465,15 @@ public final class Renderer {
             viewport: [Float(size.width), Float(size.height), 1 / tan(fovY / 2), 0],
             pole: [2.5, 3, 9, 0],
             glow: t.glowUniforms.0, glowShape: t.glowUniforms.1,
-            rimLight: SIMD4<Float>(t.rim, 0),
-            highlight: SIMD4<Float>(t.highlight, t.highlightGain),
+            rimLight: SIMD4<Float>(linearP3(t.rim), 0),
+            highlight: SIMD4<Float>(linearP3(t.highlight), t.highlightGain),
             hdr: [ceiling, hdrActive, 0, 0],
             metal: [t.metal.sharpness, t.metal.reflection, t.metal.softbox, t.metal.diffuse],
             metalTint: [t.metal.tint, 0, 0, 0],
             glass: [t.glass.glassAlpha, t.glass.bubbleAlpha, t.glass.seam, density],
             cellColor: t.cellColor(hue: hue, intensity: intensity),
             cells: [cellInset, 0, 0, density],
-            // Themes keep face chroma low for one tint; a mosaic of hues needs more to tell them apart.
-            disco: [disco ? 1 : 0, drift, t.signature.faceL, max(t.signature.faceC, 0.12) * intensity],
-            discoCell: [t.cells.L, t.cells.C * intensity, hue, cellMaterial == .resin ? 1 : 0],
+            disco: [disco ? 1 : 0, drift, hue, cellMaterial == .resin ? 1 : 0],
             selection: [Float(sel.a), Float(sel.b), sel.volume.a, sel.volume.b],
             selectionEdges: [sel.edges.a, sel.edges.b, surfaces == .cells ? Float(frame.focus) : 0, t.dimmedContrast],
             resin: [t.resin.scatter, t.resin.filter, t.resin.edgeLight, t.resin.edgeDark])
@@ -545,6 +561,7 @@ public final class Renderer {
 
         enc.setDepthStencilState(depthRead)
         enc.setCullMode(.none)
+        if surfaces != .none { enc.setVertexBuffer(discoColors(), offset: 0, index: 5) }
         switch surfaces {
         case .none:
             break
@@ -621,9 +638,9 @@ public final class Renderer {
         return times
     }
 
-    /// Render one frame offscreen and return it as an sRGB image.
+    /// Render one frame offscreen and return it as a profiled Display P3 image.
     public func snapshot(_ frame: FrameState, width: Int, height: Int) -> CGImage? {
-        precondition(!hdr, "snapshots read back 8-bit sRGB; use an SDR renderer")
+        precondition(!hdr, "snapshots read back 8-bit Display P3; use an SDR renderer")
         let (pass, resolve) = offscreenPass(width: width, height: height)
         guard let cb = queue.makeCommandBuffer() else { return nil }
         encode(frame, pass: pass, size: CGSize(width: width, height: height), commandBuffer: cb)
@@ -635,7 +652,7 @@ public final class Renderer {
         resolve.getBytes(&bytes, bytesPerRow: width * 4, from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)
         guard let provider = CGDataProvider(data: Data(bytes) as CFData) else { return nil }
         return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
-                       space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                       space: colorSpace,
                        bitmapInfo: CGBitmapInfo(rawValue: CGBitmapInfo.byteOrder32Little.rawValue
                                                 | CGImageAlphaInfo.premultipliedFirst.rawValue),
                        provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)

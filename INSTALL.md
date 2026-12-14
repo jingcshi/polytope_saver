@@ -36,6 +36,8 @@ If the sheet has four tabs, each has its own restore button. **General** can als
 - **Tempo:** adjust animation (holds, fades and morph), pan, camera motion, rotation and ring speed. Ring speed changes the time spent on one ring, not the two-second hand-over.
 - **Advanced:** choose frame antialiasing, surface detail, HDR (EDR) output and target frame rate. Enable **Show frame rate** to check performance.
 
+**Using several displays:** Polychora uses Display P3 with HDR on or off. macOS converts the colours for each display using its active colour profile. A narrower-gamut monitor may show less saturated greens and cyans. HDR controls the brightness of highlights separately.
+
 ### Published 1.0.0 download
 
 | Option | What it does |

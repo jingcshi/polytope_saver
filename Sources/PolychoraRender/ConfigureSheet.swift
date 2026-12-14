@@ -251,6 +251,8 @@ public final class ConfigureSheet: NSObject {
         }
         let toolTip = "Applies to the theme selected on the General tab; each theme keeps its own values."
         [intensity, opacity, surfacesLabel].forEach { $0.toolTip = toolTip }
+        intensity.target = self
+        intensity.action = #selector(hueChanged)
 
         var tempo: [[NSView]] = []
         var tempoSliders: [(NSTextField, NSView)] = []
@@ -278,6 +280,7 @@ public final class ConfigureSheet: NSObject {
         targetFPS.toolTip = fpsTip
         msaa.toolTip = "Antialiasing of the frame. Faces and cells are drawn without MSAA either way."
         detail.toolTip = "Tessellation of edges, faces and cells. Higher keeps stereographic arcs and bubbles smoother."
+        hdr.toolTip = "Allow brighter highlights on supported displays. Display P3 colours are available with HDR on or off."
         var advanced: [[NSView]] = [("Antialiasing:", msaa), ("Surface detail:", detail)]
             .map { [NSTextField(labelWithString: $0.0), $0.1] }
         advanced.append([NSGridCell.emptyContentView, hdr])
@@ -450,9 +453,10 @@ public final class ConfigureSheet: NSObject {
     /// Swatches show each hue in the selected theme's cell colour.
     @objc private func hueChanged() {
         let t = Theme.named(theme.titleOfSelectedItem ?? Theme.ink.name)
-        let linear = CGColorSpace(name: CGColorSpace.linearSRGB)!
+        let linear = CGColorSpace(name: CGColorSpace.linearDisplayP3)!
+        let chroma = Float(Self.multiplier(of: intensity))
         for (i, swatch) in swatches.enumerated() {
-            let c = t.cellColor(hue: Float(hueSliders[i].doubleValue))
+            let c = t.cellColor(hue: Float(hueSliders[i].doubleValue), intensity: chroma)
             swatch.layer?.backgroundColor = CGColor(colorSpace: linear, components: [CGFloat(c.x), CGFloat(c.y), CGFloat(c.z), 1])
         }
     }

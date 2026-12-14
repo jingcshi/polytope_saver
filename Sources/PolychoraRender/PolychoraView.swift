@@ -90,7 +90,8 @@ public final class PolychoraView: NSView, MTKViewDelegate {
     private func matchOutput() {
         if mtkView.colorPixelFormat != renderer.colorFormat { mtkView.colorPixelFormat = renderer.colorFormat }
         if mtkView.sampleCount != renderer.sampleCount { mtkView.sampleCount = renderer.sampleCount }
-        mtkView.colorspace = CGColorSpace(name: renderer.hdr ? CGColorSpace.extendedLinearSRGB : CGColorSpace.sRGB)
+        // Describe the source, not the monitor. WindowServer converts for each display's profile.
+        mtkView.colorspace = renderer.colorSpace
         (mtkView.layer as? CAMetalLayer)?.wantsExtendedDynamicRangeContent = renderer.hdr
     }
 

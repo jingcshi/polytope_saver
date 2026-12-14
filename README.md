@@ -46,6 +46,10 @@ $p --bench --cell-material resin --kind 600 --size 3456x2234 --frames 120
 
 **Resin controls.** Find `kResinAbsorption` in `Shaders/Polychora.metal`. Each `float2` is **(perspective crystal, stereographic candy)**, blended during the morph. Start with `kResinFill` for haze, `kResinAbsorption` for depth of colour and `kResinFacet` for contrast between facets. `kResinReturn` and `kResinRim` light the interior; `kResinGloss` controls white highlights. `kResinEdge`, `kResinEdgeWidth` and `kResinEdgeTint` control the edge accents. For theme-specific changes, edit `Theme.Resin` (`scatter`, `filter`, `edgeLight`, `edgeDark`) and the cell palette in `Sources/PolychoraRender/Theme.swift`, then rebuild.
 
+**Colour tuning.** Signature colours, Disco and the sheet's cell swatches share `Theme.paletteColor` in `Sources/PolychoraRender/Theme.swift`. `greenCyanBoost` adds up to 14% chroma around green and cyan; set it to zero to use the unadjusted palette. When a colour exceeds Display P3, `oklch` reduces chroma at fixed lightness and hue. Fixed theme colours are authored in linear sRGB and converted to linear P3 for rendering.
+
+The preview and saver use Display P3 in SDR and extended-linear Display P3 in EDR. macOS converts the tagged output to the active profile of each display. PNG snapshots carry a Display P3 profile, including when composited with the overlay. Open them in a colour-managed viewer such as Preview.
+
 ## Layout
 
 | Path | Role |

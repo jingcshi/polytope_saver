@@ -12,7 +12,6 @@
 ## Now
 
 - [ ] Collect reviews from people running it on other Macs (first-launch flow on a clean machine, base M1/M2 frame rates, 60 Hz and 144 Hz displays).
-- [ ] (v1.1) Wide gamut (Display P3 primaries) for more saturated palettes. `oklch()` clamps to linear sRGB, so EDR output is still sRGB-gamut: map OKLCH into P3 instead and retune chroma (greens and cyans gain most).
 
 ## Later
 
@@ -83,6 +82,7 @@
 
 ## Done
 
+- [x] (v1.1) Display P3 for SDR, EDR, swatches and PNGs. Signature and Disco palettes share hue-preserving OKLCH gamut mapping and a selective green/cyan boost (`Theme.greenCyanBoost`). Verified P3 output beyond sRGB, overlay profiles, EDR switching and colour-managed comparisons of all four frame-only themes.
 - [x] Replied privately about [issue #1](https://github.com/jingcshi/polytope_saver/issues/1) (motion vs. rotation speed; new colour options).
 - [x] Clear resin: separate perspective crystal and stereographic hard-candy responses, interpolated through the morph. Exit facets return coloured light without a diffuse fill. Tune the paired `kResin…` constants in `Shaders/Polychora.metal` and theme overrides in `Theme.swift`. Acrylic remains the softer default cell material.
 - [x] Inset comparison: retain optional 0.92 scale about each 4D centroid for clearer separation. General → Inset cells replaces the experiment, migrates its setting and defaults to exact geometry.

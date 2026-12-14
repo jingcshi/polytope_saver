@@ -2,21 +2,41 @@ import Foundation
 import simd
 import PolytopeKit
 
-/// OKLCH (Björn Ottosson's Oklab in polar form) to linear sRGB, clamped to the gamut.
-/// Equal L reads as equal lightness across hues, unlike HSV.
-func oklch(_ L: Float, _ C: Float, _ hDegrees: Float) -> SIMD3<Float> {
-    let h = hDegrees * .pi / 180
-    let a = C * cos(h), b = C * sin(h)
-    let l = pow(L + 0.3963377774 * a + 0.2158037573 * b, 3)
-    let m = pow(L - 0.1055613458 * a - 0.0638541728 * b, 3)
-    let s = pow(L - 0.0894841775 * a - 1.2914855480 * b, 3)
-    let rgb = SIMD3<Float>(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
-                           -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
-                           -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s)
-    return simd_clamp(rgb, .zero, .one)
+/// Linear sRGB → linear Display P3 (D65). Preserve negative and above-white values:
+/// an out-of-sRGB colour may be inside P3, and EDR lights can exceed SDR white.
+func linearP3(_ rgb: SIMD3<Float>) -> SIMD3<Float> {
+    SIMD3(0.822461969 * rgb.x + 0.177538031 * rgb.y,
+          0.033194199 * rgb.x + 0.966805801 * rgb.y,
+          0.017082631 * rgb.x + 0.072397441 * rgb.y + 0.910519929 * rgb.z)
 }
 
-/// Colours are linear RGB.
+/// Convert OKLCH to linear Display P3. Reduce only chroma at the gamut boundary,
+/// so even a 4× intensity setting preserves the hue and lightness of the material.
+func oklch(_ L: Float, _ C: Float, _ hDegrees: Float) -> SIMD3<Float> {
+    let h = hDegrees * .pi / 180
+    let a = cos(h), b = sin(h)
+    let direction = SIMD3<Float>(0.3963377774 * a + 0.2158037573 * b,
+                                -0.1055613458 * a - 0.0638541728 * b,
+                                -0.0894841775 * a - 1.2914855480 * b)
+    func colour(_ chroma: Float) -> SIMD3<Float> {
+        let v = L + chroma * direction
+        let lms = v * v * v
+        return linearP3(SIMD3(4.0767416621 * lms.x - 3.3077115913 * lms.y + 0.2309699292 * lms.z,
+                             -1.2684380046 * lms.x + 2.6097574011 * lms.y - 0.3413193965 * lms.z,
+                             -0.0041960863 * lms.x - 0.7034186147 * lms.y + 1.7076147010 * lms.z))
+    }
+    func fits(_ rgb: SIMD3<Float>) -> Bool { rgb.min() >= 0 && rgb.max() <= 1 }
+    let requested = colour(C)
+    if fits(requested) { return requested }
+    var low: Float = 0, high = C
+    for _ in 0..<12 {
+        let mid = (low + high) / 2
+        if fits(colour(mid)) { low = mid } else { high = mid }
+    }
+    return colour(low)
+}
+
+/// Fixed theme colours are authored in linear sRGB; generated palettes are linear Display P3.
 public struct Theme: Sendable {
     /// Light added to the background gradient.
     public enum Glow: Sendable {
@@ -109,16 +129,27 @@ public struct Theme: Sendable {
         public var faceAlphaScale: Float
     }
 
-    /// Edge, vertex and face colours (linear sRGB) for a signature hue in this theme's palette;
+    /// Peak chroma lift for greens and cyans. Ease out toward yellow and blue so
+    /// hue sliders and the rotating Disco palette cross the boundaries smoothly.
+    static let greenCyanBoost: Float = 0.14
+
+    static func paletteColor(_ L: Float, _ C: Float, _ hue: Float) -> SIMD3<Float> {
+        let distance = abs((hue - 175).remainder(dividingBy: 360))
+        let t = min(max((70 - distance) / 40, 0), 1)
+        return oklch(L, C * (1 + greenCyanBoost * t * t * (3 - 2 * t)), hue)
+    }
+
+    /// Edge, vertex and face colours (linear Display P3) for a signature hue in this theme's palette;
     /// `intensity` scales the face chroma.
     public func signatureColors(hue h: Float, intensity: Float = 1) -> (edge: SIMD3<Float>, vertex: SIMD3<Float>, face: SIMD3<Float>) {
         let s = signature
-        return (oklch(s.edgeL, s.edgeC, h), oklch(s.vertexL, s.vertexC, h), oklch(s.faceL, s.faceC * intensity, h))
+        return (Self.paletteColor(s.edgeL, s.edgeC, h), Self.paletteColor(s.vertexL, s.vertexC, h),
+                Self.paletteColor(s.faceL, s.faceC * intensity, h))
     }
 
     /// Highlighted cell colour for a signature hue, rgb + opacity; `intensity` scales the chroma.
     public func cellColor(hue: Float, intensity: Float = 1) -> SIMD4<Float> {
-        SIMD4(oklch(cells.L, cells.C * intensity, hue), cells.opacity)
+        SIMD4(Self.paletteColor(cells.L, cells.C * intensity, hue), cells.opacity)
     }
 
     public static let ink = Theme(
@@ -199,8 +230,8 @@ public struct Theme: Sendable {
     var glowUniforms: (SIMD4<Float>, SIMD4<Float>) {
         switch glow {
         case .none: return (.zero, .zero)
-        case let .horizon(c, y, w): return (SIMD4(c, 1), [0.5, y, w, 0])
-        case let .backlight(c, p, r): return (SIMD4(c, 2), [p.x, p.y, r, 0])
+        case let .horizon(c, y, w): return (SIMD4(linearP3(c), 1), [0.5, y, w, 0])
+        case let .backlight(c, p, r): return (SIMD4(linearP3(c), 2), [p.x, p.y, r, 0])
         }
     }
 }

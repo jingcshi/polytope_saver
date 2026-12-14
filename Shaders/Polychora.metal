@@ -29,8 +29,7 @@ struct Uniforms {
     float4 glass;       // glass alpha, bubble alpha, seam brightness, optical density multiplier
     float4 cellColor;   // rgb, opacity (only the highlighted Hopf ring is drawn)
     float4 cells;       // x: cell scale (1: exact), w: optical density multiplier
-    float4 disco;       // on (0/1), hue drift (degrees), face OKLCH L, face OKLCH C
-    float4 discoCell;   // cell OKLCH L, cell OKLCH C, signature hue (degrees), cell material (0 acrylic, 1 resin)
+    float4 disco;       // on (0/1), hue drift (degrees), signature hue (degrees), cell material (0 acrylic, 1 resin)
     float4 selection;   // ring A, ring B, volume weight of A, of B (the highlighted rings)
     float4 selectionEdges;  // edge weight of A, of B, dimming of the unselected frame (0…1), its kept contrast
     float4 resin;       // scatter, filter strength, edge light, edge dark (per theme)
@@ -45,21 +44,12 @@ static float selectedWeight(float maskBits, constant Uniforms& u) {
     return saturate(w);
 }
 
-// OKLCH to linear sRGB, clamped to the gamut (as `oklch` in Theme.swift).
-static float3 oklch(float L, float C, float hDegrees) {
-    float h = hDegrees * (M_PI_F / 180.0);
-    float a = C * cos(h), b = C * sin(h);
-    float l = pow(L + 0.3963377774 * a + 0.2158037573 * b, 3.0);
-    float m = pow(L - 0.1055613458 * a - 0.0638541728 * b, 3.0);
-    float s = pow(L - 0.0894841775 * a - 1.2914855480 * b, 3.0);
-    return saturate(float3(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
-                           -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
-                           -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s));
-}
-
-// Disco palette: element i's hue, the golden angle apart from its predecessor so neighbours differ.
-static float discoHue(float i, constant Uniforms& u) {
-    return u.discoCell.z + 137.50776 * i + u.disco.y;
+// The CPU supplies one linear P3 sample per degree, with the first sample repeated at 360°.
+static float3 discoColor(float i, constant Uniforms& u, const device float3* wheel) {
+    float hue = u.disco.z + 137.50776 * i + u.disco.y;
+    float h = hue - 360.0 * floor(hue / 360.0);
+    uint j = min(uint(max(h, 0.0)), 359u);
+    return mix(wheel[j], wheel[j + 1], saturate(h - float(j)));
 }
 
 // Scales optical density by k: an alpha a becomes 1 − (1 − a)^k, which stays within [0, 1].
@@ -123,9 +113,14 @@ static Projected project4(float4 q, constant Uniforms& u) {
 
 // `t` is the ring index normalised to [0, 1); negative means "not on a ring".
 static float3 ringColor(float t, float baseMix, float3 base, constant Uniforms& u) {
-    if (t < 0.0) return base;
+    if (t < 0.0 || baseMix == 0.0) return base;
+    // The legacy cosine palette is authored in linear sRGB. Convert its result,
+    // not the phase and frequency coefficients (same matrix as linearP3 in Swift).
     float3 pal = u.palA.xyz + u.palB.xyz * cos(6.2831853 * (u.palC.xyz * t + u.palD.xyz));
-    return mix(base, pal, baseMix);
+    float3 p3 = float3(dot(pal, float3(0.822461969, 0.177538031, 0)),
+                       dot(pal, float3(0.033194199, 0.966805801, 0)),
+                       dot(pal, float3(0.017082631, 0.072397441, 0.910519929)));
+    return mix(base, p3, baseMix);
 }
 
 // Visibility near the projection pole, where stereographic scale λ blows up.
@@ -354,7 +349,8 @@ vertex FaceOut face_vs(uint vid [[vertex_id]], uint iid [[instance_id]],
                        const device float2* tmpl [[buffer(0)]],
                        const device Instance* inst [[buffer(1)]],
                        constant Uniforms& u [[buffer(2)]],
-                       const device float4* centroids [[buffer(3)]]) {
+                       const device float4* centroids [[buffer(3)]],
+                       const device float3* wheel [[buffer(5)]]) {
     float2 bc = tmpl[vid];
     Instance f = inst[iid];
     float4 a = u.rot4 * f.a, b = u.rot4 * f.b, c = u.rot4 * f.c;
@@ -367,7 +363,7 @@ vertex FaceOut face_vs(uint vid [[vertex_id]], uint iid [[instance_id]],
     o.position = u.viewProj * float4(q.p, 1.0);
     o.world = q.p;
     o.normal = normalize(cross(qu.p - q.p, qv.p - q.p));
-    o.color = u.disco.x > 0.5 ? oklch(u.disco.z, u.disco.w, discoHue(f.info.y, u))
+    o.color = u.disco.x > 0.5 ? discoColor(f.info.y, u, wheel)
                               : ringColor(f.info.x, u.style.x, u.faceColor.xyz, u);
     o.valid = q.valid;
     o.lambda = q.lambda;
@@ -479,7 +475,8 @@ vertex CellOut cell_vs(uint vid [[vertex_id]], uint iid [[instance_id]],
                        const device Instance* inst [[buffer(1)]],
                        constant Uniforms& u [[buffer(2)]],
                        const device float4* centroids [[buffer(3)]],
-                       const device float4* anchors [[buffer(4)]]) {
+                       const device float4* anchors [[buffer(4)]],
+                       const device float3* wheel [[buffer(5)]]) {
     Instance f = inst[iid];
     int cell = int(f.info.y + 0.5);
     float4 c0 = centroids[cell];
@@ -504,7 +501,7 @@ vertex CellOut cell_vs(uint vid [[vertex_id]], uint iid [[instance_id]],
     o.position = u.viewProj * float4(q.p, 1.0);
     o.world = q.p;
     o.normal = normalize(cross(qu.p - q.p, qv.p - q.p));
-    o.color = u.disco.x > 0.5 ? oklch(u.discoCell.x, u.discoCell.y, discoHue(float(cell), u)) : u.cellColor.rgb;
+    o.color = u.disco.x > 0.5 ? discoColor(float(cell), u, wheel) : u.cellColor.rgb;
     o.opacity = u.cellColor.a * active;
     o.valid = q.valid * pc.valid;
     o.lambda = q.lambda;
@@ -644,7 +641,7 @@ fragment OITOut cell_fs(CellOut in [[stage_in]], constant Uniforms& u [[buffer(0
 
     float visibility = in.opacity * smoothstep(u.fog.y, u.fog.z, dist) * poleVisibility(in.lambda, u) * in.presence;
     float3 transmit = 1.0;
-    if (u.discoCell.w > 0.5) {
+    if (u.disco.w > 0.5) {
         // Approximate one internal bounce with the exit normal on the original view ray.
         // This preserves sharp frame lines through the material; no screen-space refraction.
         // Never borrow the nearest normal for a different interval or a clipped exit.

@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Metal
 import PolytopeKit
@@ -25,6 +26,53 @@ struct RenderingTests {
         let image = try #require(renderer.snapshot(show.frame(), width: 256, height: 160))
         let data = try #require(image.dataProvider?.data)
         return Array(data as Data)
+    }
+
+    @Test @MainActor func snapshotsRetainDisplayP3WithAndWithoutOverlay() throws {
+        let r = try renderer()
+        let settings = PolychoraSettings()
+        let frame = Slideshow(settings: settings, randomStart: false).frame()
+        let image = try #require(r.snapshot(frame, width: 640, height: 400))
+        let overlay = try #require(r.compositeOverlay(frame, settings: settings, onto: image))
+        #expect(image.colorSpace?.name == CGColorSpace.displayP3)
+        #expect(overlay.colorSpace?.name == CGColorSpace.displayP3)
+    }
+
+    @Test func switchingEDRKeepsP3Primaries() throws {
+        let r = try renderer()
+        r.surfaces = .cells
+        r.disco = true
+        let show = Slideshow(settings: PolychoraSettings(), randomStart: false)
+        show.seek(timeline: 10, rotation: 5, highlight: 1)
+        for hdr in [true, false] {
+            try r.configure(sampleCount: 1, hdr: hdr)
+            r.headroom = hdr ? 2 : 1
+            #expect(r.colorSpace.name == (hdr ? CGColorSpace.extendedLinearDisplayP3 : CGColorSpace.displayP3))
+            #expect(r.colorFormat == (hdr ? MTLPixelFormat.rgba16Float : .bgra8Unorm_srgb))
+            #expect(r.gpuTimes(show, width: 256, height: 160, frames: 1).count == 1)
+        }
+    }
+
+    @Test func discoMatchesSignatureForOneCell() throws {
+        // The first 5-cell ring contains only cell 0. Zero the drift for an exact colour match.
+        let r = try renderer()
+        r.surfaces = .cells
+        r.hues[.cell5] = 200
+        var settings = PolychoraSettings()
+        settings.polytope = .cell5
+        let show = Slideshow(settings: settings, randomStart: false)
+        show.seek(timeline: 10, rotation: 5, highlight: 0)
+        func render() throws -> Data {
+            let image = try #require(r.snapshot(show.frame(), width: 256, height: 160))
+            return try #require(image.dataProvider?.data) as Data
+        }
+        let plain = try render()
+        r.disco = true
+        let disco = try render()
+        #expect(zip(plain, disco).allSatisfy { abs(Int($0) - Int($1)) <= 1 })
+        r.hues[.cell5] = 29
+        let red = try render()
+        #expect(red != disco)
     }
 
     @Test(arguments: PolychoraSettings.CellMaterial.allCases)

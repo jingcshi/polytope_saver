@@ -1,29 +1,48 @@
 # Polychora
 
-A macOS screensaver of the six convex regular 4-polytopes: 5-, 8-, 16-, 24-, 120- and 600-cell.
-Swift + Metal, ExtensionKit `.appex` screensaver (legacy `.saver` as fallback), built without an Xcode project.
+A macOS screensaver of the six convex regular 4-polytopes. Watch them rotate in four dimensions, see straight edges bend into arcs as the projection changes, then fly inside for a 360° view.
 
-![120-cell, stereographic](Resources/thumbnail@2x.png)
+[Download v1.1.0 for Apple Silicon](https://github.com/jingcshi/polytope_saver/releases/download/v1.1.0/Polychora-1.1.0.zip) · [Installation guide](INSTALL.md) · [Release notes](https://github.com/jingcshi/polytope_saver/releases/tag/v1.1.0)
+
+![A ring of cyan clear resin cells in a stereographic projection of the 120-cell, against the dark Ink theme](Resources/thumbnail@2x.png)
+
+*The 120-cell in Ink. Its 120 dodecahedral cells form twelve rings of ten. The screensaver highlights one ring at a time.*
 
 ## Install
 
-Prebuilt for Apple Silicon: download the zip from the latest GitHub release and follow [INSTALL.md](INSTALL.md).
+Requires an **Apple Silicon Mac**. Tested on macOS 27; macOS 15–26 are untested.
+
+Unzip the download, move `Polychora.app` to `/Applications`, then open it. The app is ad-hoc signed, not notarised. If macOS blocks the first launch, follow the [Open Anyway instructions](INSTALL.md#install). Opening the app selects Polychora on all displays and Spaces.
+
+To change the look, go to **System Settings → Wallpaper → Screen Saver → Other → Polychora → Options…**.
+
+## What to look for
+
+The slideshow visits the 5-cell, 8-cell (tesseract), 16-cell, 24-cell, 120-cell and 600-cell. By default, each starts in perspective and morphs into stereographic projection. The camera flies through the two largest polytopes. You can enable this for all six or turn it off.
+
+**To get the look above**, choose **Stereographic**, **Ink** and **Surfaces → Cells** on the General tab. Set **Cells** to **Clear resin**, enable **Inset cells**, and choose **High** surface detail under Advanced. Turn off the info card and clock for an unobstructed view.
+
+- **General:** choose Ink, Sky, Porcelain or Brass. Show just the steel frame, add glass faces, or highlight one ring of cells at a time. Acrylic has a soft tint; clear resin changes from faceted crystal to glossy hard candy. The info card and clock are optional.
+- **Colors:** give each polytope a signature hue, colour the frame, or let the Disco palette cycle through hues on individual faces and cells. Each theme remembers its own colour intensity and opacity.
+- **Tempo:** adjust the slideshow, camera pan, camera travel, rotation and ring speed independently.
+- **Advanced:** set antialiasing, surface detail and target frame rate. Display P3 colour works with HDR on or off; HDR allows brighter highlights on supported displays.
 
 ## Build from source
 
+Polychora uses Swift, Metal and Swift Package Manager. You need Xcode with the Metal Toolchain component, but no Xcode project. The Makefile sets `DEVELOPER_DIR`, so `xcode-select` can stay on the Command Line Tools.
+
 ```sh
-make test        # geometry, rings, settings, timeline and offscreen Metal tests
-make preview     # windowed dev harness, shader hot-reload
-make install     # build Polychora.app (+ .appex) → /Applications, register with pluginkit (needs admin)
+make preview     # run in a window without installing; shaders reload on save
+make test        # geometry, rings, settings, timeline, colour and offscreen Metal tests
+make app         # build and sign build/Polychora.app without installing
+make install     # install in /Applications and register the extension (needs admin)
 make install-legacy  # fallback: Polychora.saver → ~/Library/Screen Savers
 make uninstall
+make thumbnail   # regenerate the image above and both sizes of the System Settings thumbnail
 make release     # tests, then build/Polychora-<version>.zip (arm64, ad-hoc signed) and its SHA-256
 ```
 
-Then pick **Polychora** in System Settings → Wallpaper → Screen Saver → Other. *Options…* opens the configure sheet.
-
-Requires Xcode (the Makefile sets `DEVELOPER_DIR`, so `xcode-select` can stay on the CLT) and the Metal Toolchain component.
-The rendering tests compile the shader and compare related frames. They skip when no Apple GPU is available. Run `make test`, the preview and snapshots with GPU access to exercise the rendering path.
+After `make install`, select Polychora in System Settings. The rendering tests compile the shader and compare related frames. They skip when no Apple GPU is available.
 
 ## Preview and tuning
 
@@ -33,11 +52,12 @@ Run `make preview` from this checkout to rebuild the standalone preview after Sw
 - `←/→` previous/next · `1–6` pick polytope · `0` cycle all · `v` fly-through · `+/-` rotation speed · `space` pause
 - `i` info · `l` info layout · `c` clock · `g` frame rate · `f` fullscreen · `r` reload shaders · `h` help and current settings
 
-For a repeatable comparison, keep rotation and ring time fixed and change one parameter:
+The first snapshot reproduces the README image. Keep `--time` and `--highlight` fixed to compare materials in the same pose.
 
 ```sh
 p=.build/release/PolychoraPreview
-$p --snapshot out.png --surfaces cells --cell-material resin --kind 120 --stereo 1 --time 20 --highlight 1 --theme Ink --inset 0.92
+$p --snapshot out.png --kind 120 --stereo 1 --theme Ink --surfaces cells --cell-material resin \
+    --inset 0.92 --detail 2 --time 54 --highlight 67 --size 960x624
 $p --snapshot fly.png --surfaces cells --cell-material resin --timeline 937 --overlay compact
 $p --bench --cell-material resin --kind 600 --size 3456x2234 --frames 120
 ```
@@ -68,7 +88,7 @@ The preview and saver use Display P3 in SDR and extended-linear Display P3 in ED
 
 **Projection.** One formula covers both modes: `p₃ = s.xyz · d / (d − s.w)`, where `s = mix(q, q/|q|, blend)`. With blend 0 and d = 2.2 this is the classic perspective projection of the flat polytope. With blend 1 and d = 1 it is stereographic projection of the polytope pushed onto S³: edges become circular arcs and cells become curved bubbles. Animating (d, blend) morphs one into the other. The scale factor λ = d/(d − w) also sets tube radius (conformal), capped near the pole. Geometry with large λ fades into fog.
 
-**Motion.** Each polytope rotates by its *natural* one-parameter group: left multiplication by exp(θu) for a quaternion axis u through a vertex of 2T/2I/Q₈ (an isoclinic rotation whose orbits are Hopf circles), or the (θ, 2θ) Petrie double rotation for the 5-cell. One period maps the polytope onto itself, so rings of edges slide along themselves. Edges whose endpoints share an orbit are coloured by ring, which makes the Hopf great circles visible. A slow drift in four planes varies the view.
+**Motion.** Each polytope rotates by its *natural* one-parameter group: left multiplication by exp(θu) for a quaternion axis u through a vertex of 2T/2I/Q₈ (an isoclinic rotation whose orbits are Hopf circles), or the (θ, 2θ) Petrie double rotation for the 5-cell. One period maps the polytope onto itself. A slow drift in four planes varies the view.
 
 **Fly-through.** After each view's rotation phase (optionally only for the 120- and 600-cell), the rotation eases to a stop. The camera then travels to the projection centre, pans 360° about the vertical axis, and withdraws along the same path. Every move uses an eased trapezoidal velocity profile: accelerate, cruise, decelerate to rest. Rotation spins back up in the next phase. Five speed sliders (¼×–4×, log-scaled):
 - *Animation speed* scales the still-camera phases: rotation hold (60 s), fades and morph.
@@ -79,9 +99,9 @@ The preview and saver use Display P3 in SDR and extended-linear Display P3 in ED
 
 **Rendering.** The background and steel frame render with optional MSAA (4× by default). Faces or cells render at 1× over the resolved frame using weighted blended order-independent transparency (McGuire & Bavoil 2013). Curved tubes and faces tessellate by edge length and detail level. Frames last a whole number of refreshes: a 30 fps target on a 144 Hz display gives 28.8 fps.
 
-**Cells.** One ring is active at a time. Each cell draws its back faces immediately before its fronts, so other cells cannot displace its exit depths. Acrylic has a soft diffuse body. Clear resin filters the frame by optical thickness and uses the nearest exit normal to approximate an internal reflection without blurring or displacing the frame behind it. Inset cells shrink about their 4D centroids to separate adjacent solids (`PolychoraSettings.insetScale`, 0.92); the default keeps shared faces coincident.
+**Cells.** A ring is a cycle of cells in which each neighbour shares a whole face. The 5-cell highlights a single cell instead. Each cell draws its back faces immediately before its fronts, so other cells cannot displace its exit depths. Clear resin filters the frame by optical thickness and uses the nearest exit normal to approximate an internal reflection without blurring or displacing the frame behind it. Inset cells shrink about their 4D centroids to separate adjacent solids (`PolychoraSettings.insetScale`, 0.92); the default keeps shared faces coincident.
 
-**Options.** The sheet has four tabs: General, Colors, Tempo and Advanced. Polytopes sit in a taxonomy (`Taxonomy.swift`). Each node is hidden, view only, or view and fly-through, and inherits its parent's mode unless set; each node also takes an even share of its parent's hue range. Only the six convex regular polychora render so far, so the tree view stays hidden and the Fly-through popup writes presets into it. Per-theme *Color intensity* multiplies surface chroma; *Opacity* multiplies optical density, mapping α to 1 − (1 − α)^k so it never exceeds 1. *Disco palette* gives every face and cell its own hue, a golden angle apart, drifting while the polytope rotates.
+**Palettes.** *Color intensity* multiplies surface chroma. *Opacity* scales optical density: for glass and acrylic, α becomes 1 − (1 − α)^k; for resin it scales the optical path through the cell. *Disco palette* spaces hues a golden angle apart and advances them while the polytope rotates.
 
 **Hosting.** The default build is an ExtensionKit screensaver (`Polychora.appex`, extension point `com.apple.screensaver`), the format Apple's own savers use. It runs in its own sandboxed process. The base classes (`ScreenSaverExtension`, `ScreenSaverViewController`, `ScreenSaverConfigurationViewController`) are exported by ScreenSaver.framework but undeclared, so `Sources/ScreenSaverPrivate` declares them (after [AppexSaverMinimal](https://github.com/AerialScreensaver/AppexSaverMinimal)). The entry point is `NSExtensionMain`. `pkd` only accepts the appex when its host app sits in `/Applications` and is not marked launch-disabled, so `make install` launches the host once (with `--register-only`). Launching `Polychora.app` normally makes Polychora the screensaver on every display and space through [PaperSaver](https://github.com/AerialScreensaver/PaperSaver), which rewrites the wallpaper store, restarts WallpaperAgent and rolls back if verification fails. System Settings lists third-party extensions under "Other" with no way to add a category. The options sheet closes through the private `configureSheetDidEnd`, as Apple's savers do.
 

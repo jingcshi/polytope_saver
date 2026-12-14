@@ -58,13 +58,18 @@ saver: shaders
 preview:
 	swift run $(SWIFT_FLAGS) -c release PolychoraPreview
 
-# Needs GPU access (run outside any sandbox).
+# Same pose and ring for the README, legacy saver and System Settings.
+THUMBNAIL_SCENE := --kind 120 --stereo 1 --theme Ink --surfaces cells --cell-material resin \
+                   --inset 0.92 --detail 2 --time 54 --highlight 67
+
+# Render once per aspect ratio, then downsample to keep thin edges smooth at small sizes.
 thumbnail:
 	swift build $(SWIFT_FLAGS) -c release --product PolychoraPreview
-	$(PREVIEW) --snapshot Resources/thumbnail.png --kind 120 --stereo 1 --size 480x312
-	$(PREVIEW) --snapshot Resources/thumbnail@2x.png --kind 120 --stereo 1 --size 960x624
-	$(PREVIEW) --snapshot Resources/Appex/thumbnail.png --kind 120 --stereo 1 --size 107x65
-	$(PREVIEW) --snapshot Resources/Appex/thumbnail@2x.png --kind 120 --stereo 1 --size 214x130
+	$(PREVIEW) --snapshot Resources/thumbnail@2x.png $(THUMBNAIL_SCENE) --size 960x624
+	sips -z 312 480 Resources/thumbnail@2x.png --out Resources/thumbnail.png
+	$(PREVIEW) --snapshot .build/appex-thumbnail.png $(THUMBNAIL_SCENE) --size 856x520
+	sips -z 65 107 .build/appex-thumbnail.png --out Resources/Appex/thumbnail.png
+	sips -z 130 214 .build/appex-thumbnail.png --out Resources/Appex/thumbnail@2x.png
 
 install: app uninstall-legacy
 	-pluginkit -r "$(APP_DIR)/Polychora.app/Contents/PlugIns/Polychora.appex" 2>/dev/null

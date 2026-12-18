@@ -59,6 +59,7 @@ public struct PolychoraSettings: Sendable {
     public enum CellMaterial: Int, CaseIterable, Sendable {
         case acrylic, resin
 
+        public static let defaultStyle: Self = .resin
         public var label: String { self == .acrylic ? "Acrylic" : "Clear resin" }
     }
 
@@ -87,7 +88,7 @@ public struct PolychoraSettings: Sendable {
     public var projection: Projection = .alternate
     public var theme: String = Theme.ink.name
     public var surfaces: Surfaces = .faces
-    public var cellMaterial: CellMaterial = .acrylic
+    public var cellMaterial: CellMaterial = .defaultStyle
     public var insetCells = false
     /// Scale around the 4D centroid when inset is enabled. Otherwise cells meet exactly.
     public static let insetScale: Float = 0.92

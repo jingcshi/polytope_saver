@@ -25,7 +25,7 @@ struct Uniforms {
     float4 highlight;   // rgb: the theme's "highlight" (dissolve glow), w: EDR highlight gain
     float4 hdr;         // x: highlight ceiling = min(theme peak, display headroom), y: EDR active 0…1
     float4 metal;       // specular exponent, reflection, softbox, diffuse
-    float4 metalTint;   // x: how far reflections take the base colour (0 steel, 1 brass)
+    float4 metalTint;   // x: how far reflections take the base colour (0 steel, 1 brass), y: resin gloss
     float4 glass;       // glass alpha, bubble alpha, seam brightness, optical density multiplier
     float4 cellColor;   // rgb, opacity (only the highlighted Hopf ring is drawn)
     float4 cells;       // x: cell scale (1: exact), w: optical density multiplier
@@ -202,6 +202,10 @@ static float3 glowLight(float2 uv, constant Uniforms& u) {
 }
 
 static float3 backgroundColor(float2 uv, float4 frag, constant Uniforms& u) {
+    // A constant black field needs no gradient dithering.
+    if (u.glow.w == 0.0 && all(u.bgTop.xyz == 0.0) && all(u.bgBottom.xyz == 0.0)) {
+        return float3(0.0);
+    }
     float3 c = mix(u.bgBottom.xyz, u.bgTop.xyz, saturate(uv.y));
     float2 d = uv - 0.5;
     c *= 1.0 - 0.35 * dot(d, d);
@@ -665,7 +669,7 @@ fragment OITOut cell_fs(CellOut in [[stage_in]], constant Uniforms& u [[buffer(0
         // A curved reflection band rolls around the candy independently of the glint.
         float band = 1.0 - smoothstep(0.025, 0.14, abs(R.y - 0.20 * R.x - 0.60));
         float specular = studio(R) + t * 0.54 * band * smoothstep(-0.20, 0.65, R.z);
-        float3 refl = (0.02 + 0.32 * schlick) * env + finish(kResinGloss, t) * specular * highlightGain(u);
+        float3 refl = (0.02 + 0.32 * schlick) * env + finish(kResinGloss, t) * specular * highlightGain(u) * u.metalTint.y;
         float solid = smoothstep(0.0, 0.045, path);
         float facetContrast = matched ? finish(kResinFacet, t) * solid : 0.0;
         float depthTint = 1.0 - exp(-finish(kResinAbsorption, t) * path);

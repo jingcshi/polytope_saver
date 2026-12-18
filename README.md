@@ -26,6 +26,8 @@ Under **General**, expand a family to choose Hide, View only or View and fly-thr
 
 Under **Colors**, select a polytope and adjust **Base hue**. Faces between unlike cells and the second cell type use a +100° accent. On the grand antiprism the rings use the base hue and −100°, and the tetrahedra use +100°. Disco replaces these offsets with a moving palette.
 
+The development build adds **Void**: a true-black background, cool steel and subdued reflections. It also makes **Clear resin** the default material for Cells.
+
 **To get the look above**, choose **Stereographic**, **Ink** and **Surfaces → Cells** on the General tab. Set **Cells** to **Clear resin**, enable **Inset cells**, and choose **High** surface detail under Advanced. Turn off the info card and clock for an unobstructed view.
 
 - **General:** choose Ink, Sky, Porcelain or Brass. Show just the steel frame, add glass faces, or highlight one ring of cells at a time. Acrylic has a soft tint; clear resin changes from faceted crystal to glossy hard candy. The info card and clock are optional.

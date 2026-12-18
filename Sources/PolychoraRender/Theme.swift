@@ -115,6 +115,8 @@ public struct Theme: Sendable {
         /// Lines along the cells' face edges: bright (dark-field) and dark (bright-field) lighting.
         public var edgeLight: Float = 0.45
         public var edgeDark: Float = 0
+        /// Strength of the white studio reflection, independent of the coloured internal bounce.
+        public var gloss: Float = 1
     }
     /// Info card text colours where the background differs by corner; nil uses `text` everywhere.
     public var cardText: CardText?
@@ -219,8 +221,25 @@ public struct Theme: Sendable {
         metal: .init(sharpness: 50, reflection: 0.7, softbox: 0.25, diffuse: 0.45, tint: 0.9),
         cells: .init(L: 0.80, C: 0.14, opacity: 1.0))
 
-    /// Two light (Porcelain, Sky at dusk is mid-toned), two dark.
-    public static let all: [Theme] = [.ink, .sky, .porcelain, .brass]
+    /// A black field with a single cool key. Leave enough diffuse light to
+    /// trace the far edges even when no facet catches a reflection.
+    public static let void = Theme(
+        name: "Void",
+        backgroundTop: .zero, backgroundBottom: .zero,
+        edge: [0.32, 0.36, 0.42], vertex: [0.32, 0.36, 0.42], face: [0.25, 0.38, 0.50],
+        text: [0.49, 0.52, 0.56],
+        palette: ink.palette, ringMix: 0.55, faceAlpha: 0.08, fresnelPower: 2.8,
+        specular: 0.20, fogDensity: 0.085, lightDir: [-0.58, 0.74, 0.34],
+        highlight: [0.74, 0.89, 1.0], highlightGain: 1.65, peak: 2,
+        signature: .init(edgeL: 0.78, edgeC: 0.095, vertexL: 0.78, vertexC: 0.095,
+                         faceL: 0.61, faceC: 0.095, faceAlphaScale: 0.8),
+        metal: .init(sharpness: 115, reflection: 0.48, softbox: 0.14, diffuse: 0.46, tint: 0.35),
+        glass: .init(glassAlpha: 0.13, bubbleAlpha: 0.045, seam: 0.012),
+        cells: .init(L: 0.76, C: 0.16, opacity: 1),
+        dimmedContrast: 0.075,
+        resin: .init(scatter: 0.10, filter: 0.8, edgeLight: 0.32, gloss: 0.52))
+
+    public static let all: [Theme] = [.ink, .sky, .porcelain, .brass, .void]
 
     public static func named(_ name: String) -> Theme {
         all.first { $0.name == name } ?? .ink

@@ -76,7 +76,7 @@ public final class Renderer {
     /// Chroma and optical density multipliers for faces and cells.
     public var surfaceAdjust = PolychoraSettings.SurfaceAdjust()
     public var disco = false
-    public var cellMaterial: PolychoraSettings.CellMaterial = .acrylic
+    public var cellMaterial: PolychoraSettings.CellMaterial = .defaultStyle
     /// Scale around each 4D centroid; 1 preserves exact shared faces.
     public var cellInset: Float = 1
     /// Disco hues turn by this many degrees per second of highlight-clock time.
@@ -498,7 +498,7 @@ public final class Renderer {
             highlight: SIMD4<Float>(linearP3(t.highlight), t.highlightGain),
             hdr: [ceiling, hdrActive, 0, 0],
             metal: [t.metal.sharpness, t.metal.reflection, t.metal.softbox, t.metal.diffuse],
-            metalTint: [t.metal.tint, 0, 0, 0],
+            metalTint: [t.metal.tint, t.resin.gloss, 0, 0],
             glass: [t.glass.glassAlpha, t.glass.bubbleAlpha, t.glass.seam, density],
             cellColor: t.cellColor(hue: hue, intensity: intensity),
             cells: [cellInset, 0, 0, density],

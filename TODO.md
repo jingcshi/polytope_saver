@@ -26,7 +26,7 @@ Apply these cumulative levels to each new or revisited polytope. Each presentati
 - [x] Rectified and truncated tesseracts (level 2).
 - [x] Rectified 24-cell (level 2).
 - [x] Grand antiprism (level 2).
-- [ ] Void: black background, minimal key light and reflections; compare with and without a faint distant grid.
+- [x] Void: true-black background, minimal key light and reflections.
 - [x] Activate the polytope selection tree in place of Fly-through presets; offer a flat list for base hues.
 
 ### Feedback
@@ -127,6 +127,8 @@ Apply these cumulative levels to each new or revisited polytope. Each presentati
 
 ## Done
 
+- [x] (v1.2) Void: undithered black, cool steel and reduced resin gloss.
+- [x] (v1.2) Default Cells to Clear resin in the saver and preview, preserving saved Acrylic selections.
 - [x] (v1.2) Rectified and truncated tesseracts: midpoint and equal-edge cuts, staged cell families and a tetrahedron with its four neighbours.
 - [x] (v1.2) Rectified 24-cell: alternate cuboctahedra and cubes, then show the six square interfaces around one cube.
 - [x] (v1.2) Grand antiprism: remove two orthogonal great decagons of the 600-cell. Present both rings singly and linked, then their 200 wall tetrahedra and the 100 between them in groups.
@@ -138,7 +140,7 @@ Apply these cumulative levels to each new or revisited polytope. Each presentati
 - [x] [Polychora v1.1.0](https://github.com/jingcshi/polytope_saver/releases/tag/v1.1.0) (build 4): updated installation guide and Apple Silicon zip. All 37 tests passed; verified the extracted host and extension signatures, versions, architectures and Metal resources.
 - [x] (v1.1) Display P3 for SDR, EDR, swatches and PNGs. Signature and Disco palettes share hue-preserving OKLCH gamut mapping and a selective green/cyan boost (`Theme.greenCyanBoost`). Verified P3 output beyond sRGB, overlay profiles, EDR switching and colour-managed comparisons of all four frame-only themes.
 - [x] Replied privately about [issue #1](https://github.com/jingcshi/polytope_saver/issues/1) (motion vs. rotation speed; new colour options).
-- [x] Clear resin: separate perspective crystal and stereographic hard-candy responses, interpolated through the morph. Exit facets return coloured light without a diffuse fill. Tune the paired `kResin…` constants in `Shaders/Polychora.metal` and theme overrides in `Theme.swift`. Acrylic remains the softer default cell material.
+- [x] Clear resin: separate perspective crystal and stereographic hard-candy responses, interpolated through the morph. Exit facets return coloured light without a diffuse fill. Tune the paired `kResin…` constants in `Shaders/Polychora.metal` and theme overrides in `Theme.swift`. Acrylic remains the softer alternative.
 - [x] Inset comparison: retain optional 0.92 scale about each 4D centroid for clearer separation. General → Inset cells replaces the experiment, migrates its setting and defaults to exact geometry.
 - [x] Perspective cell flashes: use zero thickness for a missing exit at a flat projection and fade resin outlines through the front/back swap. Interleave back/front draws per cell so overlapping cells cannot evict each other's exits.
 - [x] Offscreen Metal regressions: 8- and 16-cell crossings with both materials, internal resin colour without diffuse fill, and straight vs curved tube detail.

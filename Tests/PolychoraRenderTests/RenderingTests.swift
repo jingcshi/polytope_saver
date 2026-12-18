@@ -56,6 +56,24 @@ struct RenderingTests {
         return Array(data as Data)
     }
 
+    @Test func voidHasTrueBlackBeyondTheFrame() throws {
+        let r = try renderer()
+        r.theme = Theme.named("Void")
+        #expect(r.theme.name == "Void")
+        func background(_ bytes: [UInt8]) -> [UInt8] {
+            (0..<160).flatMap { y in
+                let start = y * 256 * 4
+                return (0..<(16 * 4)).compactMap { $0 % 4 == 3 ? nil : bytes[start + $0] }
+            }
+        }
+        for mode in PolychoraSettings.Surfaces.allCases {
+            r.surfaces = mode
+            let image = try pixels(r, .cell8, stereo: 0, time: 12)
+            #expect(background(image).allSatisfy { $0 == 0 })
+            #expect(stride(from: 0, to: image.count, by: 4).contains { image[$0] > 50 })
+        }
+    }
+
     @Test @MainActor func snapshotsRetainDisplayP3WithAndWithoutOverlay() throws {
         let r = try renderer()
         let settings = PolychoraSettings()

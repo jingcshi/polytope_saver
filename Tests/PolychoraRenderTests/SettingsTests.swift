@@ -141,16 +141,17 @@ import PolytopeKit
         let d = scratchDefaults()
         d.set(["insetCells": true], forKey: "experiments")
         var s = PolychoraSettings.load(from: d)
+        #expect(s.cellMaterial == .resin)
         s.ringSpeed = 2
-        s.cellMaterial = .resin
+        s.cellMaterial = .acrylic
         s.save(to: d)
         #expect(d.bool(forKey: "insetCells"))
         s = .load(from: d)
-        #expect(s.cellMaterial == .resin)
+        #expect(s.cellMaterial == .acrylic)
         s.restoreGeneral()
         s.save(to: d)
         #expect(!d.bool(forKey: "insetCells"))
-        #expect(s.cellMaterial == .acrylic && s.ringSpeed == 2)
+        #expect(s.cellMaterial == .resin && s.ringSpeed == 2)
     }
 
     @Test func migratesVersion1Keys() {

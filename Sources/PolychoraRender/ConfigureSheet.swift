@@ -418,7 +418,7 @@ public final class ConfigureSheet: NSObject {
         settings.theme = theme.titleOfSelectedItem ?? Theme.ink.name
         let s = surfaces.indexOfSelectedItem, cases = PolychoraSettings.Surfaces.allCases
         settings.surfaces = cases.indices.contains(s) ? cases[s] : .faces
-        settings.cellMaterial = .init(rawValue: cellMaterial.indexOfSelectedItem) ?? .acrylic
+        settings.cellMaterial = .init(rawValue: cellMaterial.indexOfSelectedItem) ?? .defaultStyle
         settings.insetCells = inset.state == .on
         settings.showInfo = info.state == .on
         settings.showClock = clock.state == .on

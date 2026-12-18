@@ -64,7 +64,8 @@ func makeRenderer(samples: Int = 4) throws -> Renderer {
         usageError("unknown --theme \(name); expected \(Theme.all.map(\.name).joined(separator: "|"))")
     }
     let material: PolychoraSettings.CellMaterial
-    switch argument("--cell-material") ?? "acrylic" {
+    switch argument("--cell-material") {
+    case nil: material = .defaultStyle
     case "acrylic": material = .acrylic
     case "resin": material = .resin
     default: usageError("--cell-material expects acrylic|resin")

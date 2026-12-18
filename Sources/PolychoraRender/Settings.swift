@@ -15,7 +15,7 @@ public struct PolychoraSettings: Sendable {
         }
     }
 
-    /// The options sheet's fly-through presets, written into `polytopeModes` while the polytope tree is hidden.
+    /// Presets for the preview app and migration from 1.0.
     public enum FlyThrough: Int, CaseIterable, Sendable {
         case off, large, all
 
@@ -103,8 +103,9 @@ public struct PolychoraSettings: Sendable {
 
     // MARK: Colors
 
-    /// Signature hues (OKLCH degrees) by taxonomy node id; missing entries use `Taxonomy.defaultHue`.
+    /// Explicit signature hues (OKLCH degrees) take precedence over family ranges.
     public var hues: [String: Float] = [:]
+    public var hueRanges: [String: ClosedRange<Float>] = [:]
     /// Every face and cell its own hue, spread by the golden angle from the signature hue and drifting
     /// slowly; overrides the single signature hue on faces and cells.
     public var disco = false
@@ -172,7 +173,7 @@ public struct PolychoraSettings: Sendable {
         polytopeModes[id] = mode
     }
 
-    /// The shipped polytopes the slideshow shows, in order; all six if every one is hidden.
+    /// The shipped polytopes the slideshow shows, in order; all if every one is hidden.
     public var shownKinds: [PolytopeKind] {
         let shown = PolytopeKind.allCases.filter { mode(of: $0) != .hide }
         return shown.isEmpty ? PolytopeKind.allCases : shown
@@ -198,7 +199,11 @@ public struct PolychoraSettings: Sendable {
         }
     }
 
-    public func hue(of id: String) -> Float { hues[id] ?? Taxonomy.defaultHue(of: id) }
+    public func hue(of id: String) -> Float {
+        if let hue = hues[id] { return hue }
+        guard let range = Taxonomy.customRange(of: id, ranges: hueRanges) else { return Taxonomy.defaultHue(of: id) }
+        return (range.lowerBound + range.upperBound) / 2
+    }
     public func hue(of kind: PolytopeKind) -> Float { hue(of: Taxonomy.id(of: kind)) }
     public func adjust(for theme: String) -> SurfaceAdjust { surfaceAdjust[theme] ?? SurfaceAdjust() }
 
@@ -216,6 +221,7 @@ public struct PolychoraSettings: Sendable {
     /// Includes every theme's surface adjustment, not only the selected theme's.
     public mutating func restoreColors() {
         let d = Self.defaults
+        hueRanges = d.hueRanges
         (hues, disco, frameColored, surfaceAdjust) = (d.hues, d.disco, d.frameColored, d.surfaceAdjust)
     }
 
@@ -242,6 +248,7 @@ public struct PolychoraSettings: Sendable {
         static let animation = "animationSpeed", motion = "motionSpeed", coloring = "coloring"
         static let surfaces = "surfaces", pan = "panSpeed", targetFPS = "targetFPS"
         static let modes = "polytopeModes", hues = "hues", disco = "disco", frameColored = "frameColored"
+        static let hueRanges = "hueRanges"
         static let surfaceAdjust = "surfaceAdjust", msaa = "msaa", hdr = "hdr", detail = "detail"
         static let cellMaterial = "cellMaterial", insetCells = "insetCells", ringSpeed = "ringSpeed"
         /// Read for migration from 1.0 only.
@@ -272,6 +279,11 @@ public struct PolychoraSettings: Sendable {
         }
         if let v = d.dictionary(forKey: Key.hues) as? [String: Double] {
             s.hues = v.reduce(into: [:]) { out, e in if Taxonomy.node(e.key) != nil { out[e.key] = Float(e.value) } }
+        }
+        for (id, value) in d.dictionary(forKey: Key.hueRanges) ?? [:] {
+            guard Taxonomy.node(id)?.isLeaf == false, let bounds = value as? [Double], bounds.count == 2,
+                  0 <= bounds[0], bounds[0] <= bounds[1], bounds[1] <= 360 else { continue }
+            s.hueRanges[id] = Float(bounds[0])...Float(bounds[1])
         }
         if let v = d.object(forKey: Key.disco) as? Bool { s.disco = v }
         if let v = d.object(forKey: Key.cellMaterial) as? Int, let m = CellMaterial(rawValue: v) { s.cellMaterial = m }
@@ -310,6 +322,7 @@ public struct PolychoraSettings: Sendable {
         d.set(targetFPS, forKey: Key.targetFPS)
         d.set(polytopeModes.mapValues(\.rawValue), forKey: Key.modes)
         d.set(hues.mapValues(Double.init), forKey: Key.hues)
+        d.set(hueRanges.mapValues { [Double($0.lowerBound), Double($0.upperBound)] }, forKey: Key.hueRanges)
         d.set(disco, forKey: Key.disco)
         d.set(cellMaterial.rawValue, forKey: Key.cellMaterial)
         d.set(frameColored, forKey: Key.frameColored)

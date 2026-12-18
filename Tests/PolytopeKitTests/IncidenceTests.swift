@@ -8,7 +8,7 @@ import Testing
         let g = p.geometry
         var uses = Array(repeating: [Bool](), count: g.faces.count)
         for (id, cell) in g.cells.enumerated() {
-            #expect(cell.type == kind.info.cellType)
+            if let type = kind.info.cellType { #expect(cell.type == type) }
             var directed = [SIMD2<Int>: Int]()
             for ref in cell.faces {
                 uses[ref.face].append(ref.reversed)
@@ -67,7 +67,7 @@ import Testing
         #expect(Set(a.vertices) == Set(p.cells[0] + p.cells[1]))
     }
 
-    @Test(arguments: PolytopeKind.allCases)
+    @Test(arguments: PolytopeKind.classics)
     func regularSelectionsAreOrderedAndComplete(_ kind: PolytopeKind) {
         let p = Polytope.make(kind)
         #expect(p.selections.flatMap(\.cells).sorted() == Array(p.cells.indices))

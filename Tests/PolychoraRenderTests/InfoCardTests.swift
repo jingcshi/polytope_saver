@@ -6,10 +6,25 @@ import PolytopeKit
 
 @Suite struct InfoCardTests {
     @Test(arguments: PolytopeKind.allCases)
+    func faceModeEmphasis(_ kind: PolytopeKind) {
+        let p = Polytope.make(kind)
+        let card = InfoCard(p, selection: nil, slide: nil, surfaces: .faces)
+        let highlighted = card.rows.flatMap { $0 }.filter(\.highlighted)
+        #expect(highlighted.map(\.label) == ["faces"])
+        #expect(card.rows.first?.first?.label == "faces")
+        if case .uniform(let chain) = kind.info.profile {
+            #expect(card.subtitle == chain.symbol && card.diagram == chain)
+            #expect(!card.title.contains("tesseract"))
+        }
+        let wire = InfoCard(p, selection: nil, slide: nil, surfaces: .none)
+        #expect(!wire.rows.flatMap { $0 }.contains { $0.highlighted })
+    }
+
+    @Test(arguments: PolytopeKind.classics)
     func regular(_ kind: PolytopeKind) {
         let p = Polytope.make(kind)
         let card = InfoCard(p, selection: nil, slide: nil)
-        #expect(card.subtitle.contains(kind.info.schlafli))
+        #expect(card.subtitle.contains(kind.info.schlafli!))
         #expect(card.counts.hasSuffix("\(p.cells.count) cells"))
         #expect(!card.counts.contains("χ"))
         #expect(card.note == nil)
@@ -32,6 +47,21 @@ import PolytopeKit
         #expect(relation.note == slide.note)
     }
 
+    @Test(arguments: [PolytopeKind.rectifiedTesseract, .truncatedTesseract, .rectified24, .grandAntiprism])
+    func highlightsExactlyTheTypesOnStage(_ kind: PolytopeKind) {
+        let p = Polytope.make(kind)
+        for (i, group) in p.selections.enumerated() {
+            let selection = CardSelection(index: i, count: p.selections.count, group: group, revision: 0)
+            let card = InfoCard(p, selection: selection, slide: nil)
+            let active = Set(group.cells.map { p.geometry.cells[$0].type })
+            let lines = card.rows.flatMap { $0 }.filter(\.highlighted)
+            #expect(lines.count == active.count)
+            #expect(active.allSatisfy { type in lines.contains { $0.value.hasSuffix(" " + type) } })
+            #expect(card.note == group.caption)
+            #expect(card.diagram != nil || kind == .grandAntiprism)
+        }
+    }
+
     @Test @MainActor func diagramLabelsOnlyNonstandardBonds() throws {
         let p = Polytope.make(.cell8)
         let chain = WythoffChain(4, 3, 3, active: [0, 3])
@@ -42,7 +72,12 @@ import PolytopeKit
         let diagram = try #require(layers.first { $0.sublayers?.isEmpty == false })
         let children = try #require(diagram.sublayers)
         #expect(children.compactMap { $0 as? CAShapeLayer }.count == 1)
-        #expect(children.compactMap { (($0 as? CATextLayer)?.string as? NSAttributedString)?.string } == ["4"])
+        let labels = children.compactMap { $0 as? CATextLayer }
+        #expect(labels.compactMap { ($0.string as? NSAttributedString)?.string } == ["4", chain.symbol])
+        let paths = children.compactMap { ($0 as? CAShapeLayer)?.path }
+        let path = try #require(paths.first)
+        let symbol = try #require(labels.last)
+        #expect(symbol.frame.minX > path.boundingBoxOfPath.maxX)
     }
 
     @Test(.enabled(if: MTLCreateSystemDefaultDevice()?.supportsFamily(.apple1) == true))
@@ -79,6 +114,17 @@ import PolytopeKit
         renderer.surfaces = .faces
         view.update(frame)
         #expect(!content().contains("Ring "))
+        func faceFont() throws -> NSFont {
+            let text = try #require(inventory.string as? NSAttributedString)
+            let range = (text.string as NSString).range(of: "pentagons")
+            try #require(range.location != NSNotFound)
+            return try #require(text.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont)
+        }
+        let face = try faceFont()
+        renderer.surfaces = .none
+        view.update(frame)
+        let wire = try faceFont()
+        #expect(face != wire)
         for (i, layer) in texts.enumerated() {
             #expect(view.bounds.contains(layer.frame))
             for other in texts.dropFirst(i + 1) { #expect(!layer.frame.intersects(other.frame)) }

@@ -12,7 +12,7 @@ private let expected: [PolytopeKind: (v: Int, e: Int, f: Int, c: Int, faceSize: 
 ]
 
 @Suite struct GeometryTests {
-    @Test(arguments: PolytopeKind.allCases)
+    @Test(arguments: PolytopeKind.classics)
     func counts(_ kind: PolytopeKind) {
         let p = Polytope.make(kind)
         let x = expected[kind]!
@@ -44,12 +44,12 @@ private let expected: [PolytopeKind: (v: Int, e: Int, f: Int, c: Int, faceSize: 
     }
 
     /// Adjacent cells meet at 180° minus the angle between their outward normals.
-    @Test(arguments: PolytopeKind.allCases)
+    @Test(arguments: PolytopeKind.classics)
     func dichoralAngle(_ kind: PolytopeKind) {
         let p = Polytope.make(kind)
         let pair = p.faceCells[0]
         let normalAngle = acos(simd_dot(p.cellCentres[pair.x], p.cellCentres[pair.y])) * 180 / .pi
-        #expect(abs((180 - normalAngle) - kind.info.dichoralAngle) < 1e-3)
+        #expect(abs((180 - normalAngle) - kind.info.dichoralAngle!) < 1e-3)
     }
 
     /// Keyring framing: with a cell centroid at the projection pole, the point at the pole over a
@@ -84,7 +84,7 @@ private let expected: [PolytopeKind: (v: Int, e: Int, f: Int, c: Int, faceSize: 
         }
         let sizes = Dictionary(grouping: p.vertexRing, by: { $0 }).values.map(\.count)
         #expect(Set(sizes).count == 1)
-        let cellSizes = Dictionary(grouping: p.cellRing, by: { $0 }).values.map(\.count)
+        let cellSizes = Dictionary(grouping: p.cellOrbit, by: { $0 }).values.map(\.count)
         #expect(Set(cellSizes).count == 1)
     }
 }

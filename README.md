@@ -1,6 +1,6 @@
 # Polychora
 
-A macOS screensaver of the six convex regular 4-polytopes. Watch them rotate in four dimensions, see straight edges bend into arcs as the projection changes, then fly inside for a 360° view.
+A macOS screensaver of four-dimensional polytopes. Watch them rotate in four dimensions, see straight edges bend into arcs as the projection changes, then fly inside for a 360° view.
 
 [Download v1.1.0 for Apple Silicon](https://github.com/jingcshi/polytope_saver/releases/download/v1.1.0/Polychora-1.1.0.zip) · [Installation guide](INSTALL.md) · [Release notes](https://github.com/jingcshi/polytope_saver/releases/tag/v1.1.0)
 
@@ -18,7 +18,13 @@ To change the look, go to **System Settings → Wallpaper → Screen Saver → O
 
 ## What to look for
 
-The slideshow visits the 5-cell, 8-cell (tesseract), 16-cell, 24-cell, 120-cell and 600-cell. By default, each starts in perspective and morphs into stereographic projection. The camera flies through the two largest polytopes. You can enable this for all six or turn it off.
+The v1.1.0 download visits the 5-cell, 8-cell (tesseract), 16-cell, 24-cell, 120-cell and 600-cell. By default, each starts in perspective and morphs into stereographic projection. The camera flies through the 120- and 600-cell.
+
+**In the development build**, four uniform polychora join the six classics. In Cells mode the rectified and truncated tesseracts reveal the tetrahedra at the old vertices, then show how a tetrahedron meets four neighbouring cells. On the rectified 24-cell, a cube meets six cuboctahedra. The grand antiprism shows its two linked rings separately, together and alongside the tetrahedra between them.
+
+Under **General**, expand a family to choose Hide, View only or View and fly-through for its members. Setting a family replaces its descendants' modes. Hiding everything falls back to the full slideshow.
+
+Under **Colors**, select a polytope and adjust **Base hue**. Faces between unlike cells and the second cell type use a +100° accent. On the grand antiprism the rings use the base hue and −100°, and the tetrahedra use +100°. Disco replaces these offsets with a moving palette.
 
 **To get the look above**, choose **Stereographic**, **Ink** and **Surfaces → Cells** on the General tab. Set **Cells** to **Clear resin**, enable **Inset cells**, and choose **High** surface detail under Advanced. Turn off the info card and clock for an unobstructed view.
 
@@ -49,16 +55,19 @@ After `make install`, select Polychora in System Settings. The rendering tests c
 Run `make preview` from this checkout to rebuild the standalone preview after Swift changes. It loads `Shaders/Polychora.metal` from source and reloads on save. The installed saver uses a bundled library.
 
 - `s` surfaces · `a` acrylic/resin · `x` inset cells · `p` projection · `t` theme · `m` frame colours · `d` Disco
-- `←/→` previous/next · `1–6` pick polytope · `0` cycle all · `v` fly-through · `+/-` rotation speed · `space` pause
+- `←/→` previous/next · `1–6` classics · `7` rectified tesseract · `8` truncated tesseract · `9` rectified 24-cell · `b` grand antiprism · `0` slideshow · `v` fly-through presets · `+/-` rotation speed · `space` pause
 - `i` info · `c` clock · `g` frame rate · `f` fullscreen · `r` reload shaders · `h` help and current settings
 
 The first snapshot reproduces the README image. Keep `--time` and `--highlight` fixed to compare materials in the same pose.
+
+The new `--kind` codes are `r8`, `t8`, `r24` and `ga`. In Cells mode try `--highlight 1`, `7` and `13` at the same `--time` to compare the opening three selections.
 
 ```sh
 p=.build/release/PolychoraPreview
 $p --snapshot out.png --kind 120 --stereo 1 --theme Ink --surfaces cells --cell-material resin \
     --inset 0.92 --detail 2 --time 54 --highlight 67 --size 960x624
 $p --snapshot fly.png --surfaces cells --cell-material resin --timeline 937 --overlay
+$p --snapshot linked.png --kind ga --time 25 --highlight 13 --surfaces cells --cell-material resin --inset 0.92 --overlay
 $p --bench --cell-material resin --kind 600 --size 3456x2234 --frames 120
 ```
 
@@ -109,4 +118,4 @@ The legacy `.saver` works around `legacyScreenSaver` bugs. Rendering runs from t
 
 ## Background
 
-XScreenSaver's `Polytopes` (2003) covers the same six objects. Polychora uses the private `.appex` API by default to avoid the legacy host's multi-display sizing bugs.
+XScreenSaver's `Polytopes` (2003) covers the six convex regular polychora. Polychora uses the private `.appex` API by default to avoid the legacy host's multi-display sizing bugs.

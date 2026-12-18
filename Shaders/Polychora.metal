@@ -44,8 +44,9 @@ static float selectedWeight(const device uint* mask, constant Uniforms& u) {
 }
 
 // The CPU supplies one linear P3 sample per degree, with the first sample repeated at 360°.
-static float3 discoColor(float i, constant Uniforms& u, const device float3* wheel) {
-    float hue = u.disco.z + 137.50776 * i + u.disco.y;
+static float3 surfaceColor(float4 info, float3 base, constant Uniforms& u, const device float3* wheel) {
+    if (u.disco.x < 0.5 && info.w == 0.0) return base;
+    float hue = u.disco.z + (u.disco.x > 0.5 ? 137.50776 * info.y + u.disco.y : info.w);
     float h = hue - 360.0 * floor(hue / 360.0);
     uint j = min(uint(max(h, 0.0)), 359u);
     return mix(wheel[j], wheel[j + 1], saturate(h - float(j)));
@@ -364,8 +365,7 @@ vertex FaceOut face_vs(uint vid [[vertex_id]], uint iid [[instance_id]],
     o.position = u.viewProj * float4(q.p, 1.0);
     o.world = q.p;
     o.normal = normalize(cross(qu.p - q.p, qv.p - q.p));
-    o.color = u.disco.x > 0.5 ? discoColor(f.info.y, u, wheel)
-                              : ringColor(f.info.x, u.style.x, u.faceColor.xyz, u);
+    o.color = surfaceColor(f.info, ringColor(f.info.x, u.style.x, u.faceColor.xyz, u), u, wheel);
     o.valid = q.valid;
     o.lambda = q.lambda;
     o.obj = f.a + bc.x * (f.b - f.a) + bc.y * (f.c - f.a);
@@ -501,7 +501,7 @@ vertex CellOut cell_vs(uint vid [[vertex_id]], uint iid [[instance_id]],
     o.position = u.viewProj * float4(q.p, 1.0);
     o.world = q.p;
     o.normal = normalize(cross(qu.p - q.p, qv.p - q.p));
-    o.color = u.disco.x > 0.5 ? discoColor(float(cell), u, wheel) : u.cellColor.rgb;
+    o.color = surfaceColor(f.info, u.cellColor.rgb, u, wheel);
     o.opacity = u.cellColor.a * active;
     o.valid = q.valid * pc.valid;
     o.lambda = q.lambda;

@@ -6,6 +6,7 @@ public struct CellSelection: Sendable {
     public let cells: [Int]
     public let edges: [Int]
     public let vertices: [Int]
+    public internal(set) var caption: String?
 
     fileprivate init(_ kind: Kind, cells: [Int], geometry: PolytopeGeometry) {
         self.kind = kind

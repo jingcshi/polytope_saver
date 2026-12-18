@@ -5,8 +5,8 @@
 - Visualisation: perspective and stereographic, morphing within each polytope's slot.
 - Elements: steel tubes and joints, optionally translucent faces or a selection of cells. Reserve “ring” for a verified face-connected cycle.
 - Motion: Hopf-aligned isoclinic rotation (Petrie double rotation for the 5-cell) + slow drift.
-- Extras: info card, clock, slideshow of all six, options sheet.
-- Fly-through: stop rotation → camera to projection centre → 360° pan → withdraw; off / 120+600 / all. Tempo: Animation (hold, fades, morph), Pan, Motion (approach, withdraw), Rotation (ω; spin-up/down ∝ √ω), Ring (hold only).
+- Extras: four-corner info card, clock, configurable slideshow, options sheet.
+- Fly-through: stop rotation → camera to projection centre → 360° pan → withdraw; per family or polytope. Tempo: Animation (hold, fades, morph), Pan, Motion (approach, withdraw), Rotation (ω; spin-up/down ∝ √ω), Ring (hold only).
 - Packaging: ExtensionKit `.appex` (private API) inside a stub `/Applications/Polychora.app`. Legacy `.saver` kept as `make install-legacy`; its host clipped the canvas to the wrong display's size on the secondary monitor (~30% of sessions), which nothing inside the bundle could fix.
 
 ### Delivery levels
@@ -23,11 +23,11 @@ Apply these cumulative levels to each new or revisited polytope. Each presentati
 ### v1.2 — Beyond regularity
 
 - [x] Generalise geometry, incidence and selection before adding any new polytopes (see Done).
-- [ ] Rectified and truncated tesseracts: first mixed-cell integration. Show how cuboctahedra or truncated cubes meet tetrahedra.
-- [ ] Rectified 24-cell: cubes and cuboctahedra.
-- [ ] Grand antiprism: two interlocking rings of ten pentagonal antiprisms and the connecting tetrahedra.
+- [x] Rectified and truncated tesseracts (level 2).
+- [x] Rectified 24-cell (level 2).
+- [x] Grand antiprism (level 2).
 - [ ] Void: black background, minimal key light and reflections; compare with and without a faint distant grid.
-- [ ] Activate the polytope selection tree in place of Fly-through presets; expose family hue ranges.
+- [x] Activate the polytope selection tree in place of Fly-through presets; offer a flat list for base hues.
 
 ### Feedback
 
@@ -40,6 +40,7 @@ Apply these cumulative levels to each new or revisited polytope. Each presentati
 - [ ] Snub 24-cell: reveal the icosahedra exposed by removing an inscribed 24-cell from the 600-cell.
 - [ ] Single-object Relations (level 3): duality, constructions and internal compounds.
 - [ ] Redesign progression for multi-object Relations (level 4), preserving orientation across related slides. Explore complementary 16-cells in a tesseract and five 24-cells in the 600-cell.
+- [ ] When progression changes, move the selection tree and programme controls to a Slideshow tab.
 - [ ] Cosmos: star fields, dust and nebulae, subtle parallax on approach, rotation during the pan. Keep the environment independent of the projection morph.
 - [ ] Lightweight context rendering. Profile active and background geometry separately, including sustained dual-display use.
 
@@ -110,7 +111,7 @@ Apply these cumulative levels to each new or revisited polytope. Each presentati
         - Runcitruncated 120-cell
         - Cantitruncated 120-cell
         - Omnitruncated 120-cell
-    - [ ] Non-Wythoffian (1)
+    - [x] Non-Wythoffian (1)
         - Grand antiprism
 - 10 regular star polychora
     - Icosahedral 120-cell {3, 5, 5/2}
@@ -126,6 +127,11 @@ Apply these cumulative levels to each new or revisited polytope. Each presentati
 
 ## Done
 
+- [x] (v1.2) Rectified and truncated tesseracts: midpoint and equal-edge cuts, staged cell families and a tetrahedron with its four neighbours.
+- [x] (v1.2) Rectified 24-cell: alternate cuboctahedra and cubes, then show the six square interfaces around one cube.
+- [x] (v1.2) Grand antiprism: remove two orthogonal great decagons of the 600-cell. Present both rings singly and linked, then their 200 wall tetrahedra and the 100 between them in groups.
+- [x] (v1.2) General: inherited Hide / View only / View and fly-through. Colors: one base hue per polytope in tree order. All ten forms use the existing progression and four tabs.
+- [x] (v1.2) Pair each ringed diagram with the extended Schläfli symbol to its right. List faces before cells.
 - [x] (v1.2) Four-corner info card. One-line element counts, selection-aware emphasis and an optional slide caption. Regular forms retain Schläfli symbols; templates support star χ and optional density, uniform composition with ringed diagrams, and exceptional structures.
 - [x] (v1.2) Generalised geometry, incidence and selection for the six classics. Derive adjacency and frame membership from oriented polygon boundaries, distinguish rotation orbits from verified rings, and reuse cell meshes across overlapping selections. Removed the 32-selection mask limit. All 43 tests passed; 42 preview PNGs matched the pre-change renders byte for byte.
 - [x] Refresh the README for v1.1.0, regenerate the Ink 120-cell resin thumbnails with `make thumbnail`, and remove the ten obsolete rendering trials from the repository root.
@@ -141,7 +147,7 @@ Apply these cumulative levels to each new or revisited polytope. Each presentati
 - [x] Preview: share material, inset, detail, theme and surface adjustments between snapshots and benchmarks. Replay the camera and highlight clocks with `--timeline`. Interactive `a` switches material, `x` switches inset and `h` reports settings.
 - [x] Release preparation: document preview tuning and the four tabs separately from the 1.0.0 download. Verified release builds, Metal library, 31 tests, four tab layouts and offscreen rendering including the 600-cell fly-through at 937 s.
 - [x] Four-tab options sheet (General / Colors / Tempo / Advanced), per-tab restore, five speed controls, adjustable MSAA, surface detail, HDR and frame rate. Migrate 1.0 `flyThrough` and `frameColors` settings.
-- [x] Polytope taxonomy (`Taxonomy.swift`): inherited visibility and fly-through modes, hue ranges by family. `PolytopeTreeView` stays hidden until more families ship (`--sheet out.png --tree`).
+- [x] Polytope taxonomy (`Taxonomy.swift`): inherited visibility and fly-through modes, hue ranges by family.
 - [x] Per-polytope OKLCH hues, Disco palette (golden angle, drifting 6°/s while rotating), optional frame colours, per-theme intensity and optical density.
 - [x] Rendering review (`references/polytope_saver_rendering_review_for_opus.md`): face-connected rings (16-cell 2×8, 600-cell 20×30), staged hand-over, per-theme context dimming released during fly-through, enclosing-cell attenuation and adaptive curved tubes.
 - [x] Cast-steel frame and weighted blended transparency. Faces morph from glass to bubbles; acrylic cells soften into jelly. One ring at a time (one cell for the 5-cell).

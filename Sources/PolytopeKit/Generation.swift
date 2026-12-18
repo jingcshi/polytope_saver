@@ -5,6 +5,12 @@ private let phi = (1 + 5.0.squareRoot()) / 2
 
 extension Polytope {
     public static func make(_ kind: PolytopeKind) -> Polytope {
+        switch kind {
+        case .rectifiedTesseract, .truncatedTesseract, .rectified24:
+            return cutEdges(kind)
+        case .grandAntiprism: return grandAntiprism()
+        default: break
+        }
         let vertices = Self.vertices(kind)
         let edges = Self.edges(vertices)
         let cells: [[Int]]
@@ -13,11 +19,17 @@ extension Polytope {
         } else {
             cells = Self.dualDirections(kind).map { Self.facet(vertices, direction: $0) }
         }
+        return convex(kind, vertices, edges, cells, types: Array(repeating: kind.info.cellType!, count: cells.count))
+    }
+
+    /// These convex generators have centred facets. Their supporting directions are
+    /// normalised vertex means; equal-length edges need not imply equal cell types.
+    static func convex(_ kind: PolytopeKind, _ vertices: [Vec4], _ edges: [SIMD2<Int>],
+                       _ cells: [[Int]], types: [String]) -> Polytope {
         let cellCentres = cells.map { c in simd_normalize(c.reduce(Vec4.zero) { $0 + vertices[$1] }) }
         let (faces, faceCells) = Self.faces(vertices, cells: cells)
-        // Only these regular convex generators infer boundaries from vertex sets.
         // Orient each polygon by its two tangents, outward in-cell direction and cell normal.
-        var boundaries = Array(repeating: Cell(type: kind.info.cellType, faces: []), count: cells.count)
+        var boundaries = types.map { Cell(type: $0, faces: []) }
         for (f, pair) in faceCells.enumerated() {
             let face = faces[f], a = vertices[face[0]]
             for c in [pair.x, pair.y] {
@@ -29,9 +41,12 @@ extension Polytope {
         let (rotation, period) = kind.naturalRotation
         let step = rotation.matrix(period)
         let orbit = Self.orbits(cellCentres, step: step)
-        let rings = Self.faceRings(orbits: orbit, geometry: geometry)
+        let regular = PolytopeKind.classics.contains(kind)
+        let rings = regular ? Self.faceRings(orbits: orbit, geometry: geometry) : nil
         let selections: [CellSelection]
-        if let rings {
+        if !regular {
+            selections = try! geometry.uniformSelections(kind, orbit: orbit)
+        } else if let rings {
             selections = (0...rings.max()!).map { r in
                 try! geometry.selection(.ring, cells: rings.indices.filter { rings[$0] == r })
             }
@@ -40,7 +55,7 @@ extension Polytope {
         }
         return Polytope(kind: kind, geometry: geometry, cellCentres: cellCentres,
                         vertexRing: Self.orbits(vertices, step: step), cellOrbit: orbit,
-                        selections: selections, cellRing: rings ?? orbit)
+                        selections: selections, cellRing: rings ?? Array(repeating: 0, count: cells.count))
     }
 
     /// Cell rotation orbits need not be face-connected: in the 16- and 600-cell no two cells of an orbit
@@ -102,6 +117,7 @@ extension Polytope {
         case .cell120:
             let p = Polytope.make(.cell600)
             return p.cellCentres
+        default: preconditionFailure("Uniform derivatives construct vertices from their parent")
         }
     }
 

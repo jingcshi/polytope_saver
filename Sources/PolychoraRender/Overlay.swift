@@ -92,13 +92,14 @@ final class OverlayView: NSView {
         let scale = window?.backingScaleFactor ?? 2
         let selection = showInfo ? renderer?.cardSelection(frame) : nil
         let phase = frame.caption?.title ?? frame.phaseLabel
-        let cells = renderer?.surfaces == .cells
+        let surfaces = renderer?.surfaces ?? .none
         let key = "\(frame.kind.rawValue)|\(phase)|\(frame.caption?.note ?? "")|\(bounds.size)|\(scale)|\(showInfo)"
-            + "|\(cells)|\(selection?.index ?? -1)|\(selection?.revision ?? 0)"
+            + "|\(surfaces.rawValue)|\(selection?.index ?? -1)|\(selection?.revision ?? 0)"
         if key != infoKey {
             infoKey = key
             if showInfo, let renderer {
-                let card = InfoCard(renderer.polytope(frame.kind), selection: selection, slide: frame.caption)
+                let card = InfoCard(renderer.polytope(frame.kind), selection: selection, slide: frame.caption,
+                                    surfaces: surfaces)
                 placeCard(card, phase: phase, scale: scale)
             } else {
                 infoLayers.forEach { $0.isHidden = true }
@@ -113,7 +114,7 @@ final class OverlayView: NSView {
             clockKey = ckey
             clock.contentsScale = scale
             let s = NSAttributedString(string: now, attributes: [
-                .font: NSFont.monospacedDigitSystemFont(ofSize: 72 * unit, weight: .light),
+                .font: NSFont.monospacedDigitSystemFont(ofSize: 78 * unit, weight: .light),
                 .foregroundColor: textColor(.bottomRight).withAlphaComponent(0.8),
                 .kern: 2 * unit,
             ])
@@ -126,7 +127,7 @@ final class OverlayView: NSView {
             if fkey != fpsKey {
                 fpsKey = fkey
                 fpsLayer.contentsScale = scale
-                let s = NSAttributedString(string: text, attributes: style(.topRight, 14, .regular, 0.5, kern: 0.6,
+                let s = NSAttributedString(string: text, attributes: style(.topRight, 16, .regular, 0.5, kern: 0.6,
                                                                            monospacedDigits: true))
                 place(fpsLayer, s, .topRight, dy: projection.isHidden ? 0 : -projection.frame.height - 4 * unit)
             }
@@ -153,28 +154,35 @@ final class OverlayView: NSView {
     func placeCard(_ card: InfoCard, phase: String, scale: CGFloat) {
         infoLayers.forEach { $0.contentsScale = scale; $0.isHidden = false }
         place(title, titleText(card, .topLeft), .topLeft)
-        drawDiagram(card.diagram, subtitle: card.subtitle, scale: scale)
+        drawDiagram(card, scale: scale)
         place(projection, NSAttributedString(string: phase,
-                                             attributes: style(.topRight, 14, .regular, 0.5, kern: 0.6)), .topRight)
+                                             attributes: style(.topRight, 16, .regular, 0.5, kern: 0.6)), .topRight)
         place(table, details(card), .bottomLeft)
     }
 
     private func titleText(_ card: InfoCard, _ corner: Corner) -> NSMutableAttributedString {
         let s = NSMutableAttributedString()
-        s.append(NSAttributedString(string: card.title + "\n", attributes: style(corner, 40, .light, 0.9, kern: 0.5)))
-        s.append(NSAttributedString(string: card.subtitle, attributes: style(corner, 18, .regular, 0.7, kern: 1)))
+        s.append(NSAttributedString(string: card.title + "\n", attributes: style(corner, 45, .light, 0.9, kern: 0.5)))
+        // Reserve the subtitle line for the diagram and its independently positioned symbol.
+        s.append(NSAttributedString(string: card.diagram == nil ? card.subtitle : " ",
+                                    attributes: style(corner, 21, .regular, 0.7, kern: 1)))
         return s
     }
 
     private func details(_ card: InfoCard) -> NSAttributedString {
-        let label = style(.bottomLeft, 14, .regular, 0.55, kern: 0.6)
-        let value = style(.bottomLeft, 14, .regular, 0.8, kern: 0.6, monospacedDigits: true)
-        let highlight = style(.bottomLeft, 14, .medium, 1, kern: 0.6, monospacedDigits: true)
-        let s = NSMutableAttributedString(string: card.counts, attributes: value)
+        let label = style(.bottomLeft, 16, .regular, 0.55, kern: 0.6)
+        let value = style(.bottomLeft, 16, .regular, 0.8, kern: 0.6, monospacedDigits: true)
+        let highlight = style(.bottomLeft, 16, .medium, 1, kern: 0.6, monospacedDigits: true)
+        let counts = style(.bottomLeft, 16, .regular, 0.8, kern: 0.6, monospacedDigits: true)
+        let s = NSMutableAttributedString(string: card.counts, attributes: counts)
+        var previousLabel = ""
         for row in card.rows {
             for (index, field) in row.enumerated() {
                 let prefix = index == 0 ? "\n" : "      "
-                s.append(NSAttributedString(string: prefix + field.label + "  ", attributes: label))
+                // Continuation rows align with the first value, including proportional fonts.
+                if !field.label.isEmpty { previousLabel = field.label }
+                let ink = field.label.isEmpty ? style(.bottomLeft, 16, .regular, 0, kern: 0.6) : label
+                s.append(NSAttributedString(string: prefix + previousLabel + "  ", attributes: ink))
                 s.append(NSAttributedString(string: field.value, attributes: field.highlighted ? highlight : value))
             }
         }
@@ -185,15 +193,16 @@ final class OverlayView: NSView {
         return s
     }
 
-    private func drawDiagram(_ chain: WythoffChain?, subtitle: String, scale: CGFloat) {
+    private func drawDiagram(_ card: InfoCard, scale: CGFloat) {
         title.sublayers = nil
-        guard let chain else { return }
-        let width = NSAttributedString(string: subtitle, attributes: style(.topLeft, 18, .regular, 0.7, kern: 1)).size().width
-        let start = width + 24 * unit, y = 12 * unit
+        guard let chain = card.diagram else { return }
+        let start = 8 * unit
+        let spacing = 36 * unit
+        let y = title.bounds.height - 74 * unit
         let color = textColor(.topLeft).withAlphaComponent(0.8).cgColor
         let path = CGMutablePath()
         for i in 0...3 {
-            let x = start + CGFloat(i) * 36 * unit
+            let x = start + CGFloat(i) * spacing
             let dot = CALayer()
             dot.frame = CGRect(x: x - 3 * unit, y: y - 3 * unit, width: 6 * unit, height: 6 * unit)
             dot.cornerRadius = 3 * unit
@@ -208,9 +217,9 @@ final class OverlayView: NSView {
             if chain.orders[i] != 3 {
                 let label = CATextLayer()
                 label.contentsScale = scale
-                label.string = NSAttributedString(string: String(chain.orders[i]), attributes: style(.topLeft, 12, .medium, 0.8))
+                label.string = NSAttributedString(string: String(chain.orders[i]), attributes: style(.topLeft, 16, .medium, 0.8))
                 label.alignmentMode = .center
-                label.frame = CGRect(x: x + 8 * unit, y: y + 2 * unit, width: 20 * unit, height: 16 * unit)
+                label.frame = CGRect(x: x + 8 * unit, y: y + unit, width: 20 * unit, height: 20 * unit)
                 title.addSublayer(label)
             }
         }
@@ -221,6 +230,14 @@ final class OverlayView: NSView {
         lines.fillColor = nil
         lines.lineWidth = 1.5 * unit
         title.addSublayer(lines)
+
+        let symbol = CATextLayer()
+        let text = NSAttributedString(string: card.subtitle, attributes: style(.topLeft, 21, .regular, 0.7, kern: 1))
+        symbol.contentsScale = scale
+        symbol.string = text
+        symbol.frame = CGRect(x: start + 3 * spacing + 24 * unit, y: y - text.size().height / 2,
+                              width: ceil(text.size().width) + 2, height: text.size().height)
+        title.addSublayer(symbol)
     }
 }
 

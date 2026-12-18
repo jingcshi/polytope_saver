@@ -1,10 +1,8 @@
 import AppKit
-import PolytopeKit
 
 /// Options sheet shown from System Settings → Screen Saver → Options, in four tabs.
 /// The legacy saver presents `window`; the appex embeds `view` in its configuration controller.
-/// Every control has a fixed width and the tab view is sized to its largest tab, so `view.fittingSize`
-/// is the sheet's exact size.
+/// Tabs scroll independently if the host is narrower than their forms. Actions stay visible.
 public final class ConfigureSheet: NSObject {
     public let view: NSView
     public lazy var window: NSWindow = {
@@ -14,14 +12,12 @@ public final class ConfigureSheet: NSObject {
     }()
     /// Called on OK/Cancel instead of ending the sheet on its parent window.
     public var onDismiss: (() -> Void)?
-    /// Shows the (not yet released) polytope tree on the General tab.
-    public static var showsPolytopeTree = false
     private let onSave: (PolychoraSettings) -> Void
     private var settings: PolychoraSettings
     /// The theme whose surface adjustment the Colors tab's sliders currently show.
     private var adjustedTheme: String
 
-    private static let popupWidth: CGFloat = 200, sliderWidth: CGFloat = 240, buttonWidth: CGFloat = 96
+    private static let popupWidth: CGFloat = 180, sliderWidth: CGFloat = 226, buttonWidth: CGFloat = 96
     private static let swatchSize: CGFloat = 16
 
     private let tabs = NSTabView()
@@ -30,20 +26,21 @@ public final class ConfigureSheet: NSObject {
 
     // General
     private let projection = NSPopUpButton()
-    private let fly = NSPopUpButton()
     private let theme = NSPopUpButton()
     private let surfaces = NSPopUpButton()
     private let cellMaterial = NSPopUpButton()
     private let inset = NSButton(checkboxWithTitle: "Inset cells", target: nil, action: nil)
     private let info = NSButton(checkboxWithTitle: "Show info card", target: nil, action: nil)
     private let clock = NSButton(checkboxWithTitle: "Show clock", target: nil, action: nil)
-    private lazy var tree = PolytopeTreeView(width: 420, height: 220)
+    private let tree = PolytopeTreeView(width: 384, height: 128)
 
     // Colors
-    private let hueSliders = PolytopeKind.allCases.map { _ in
-        NSSlider(value: 0, minValue: 0, maxValue: 360, target: nil, action: nil)
-    }
-    private let swatches = PolytopeKind.allCases.map { _ in NSView() }
+    private let leaves = Taxonomy.shippedNodes.filter(\.isLeaf)
+    private let leaf = NSPopUpButton()
+    private let hue = NSSlider()
+    private let hueValue = ConfigureSheet.caption("")
+    private let swatch = NSView()
+    private lazy var resetHue = Self.button("Reset hue", self, #selector(clearHue))
     private let disco = NSButton(checkboxWithTitle: "Disco palette", target: nil, action: nil)
     private let frameColored = NSButton(checkboxWithTitle: "Apply colors to frame", target: nil, action: nil)
     private let surfacesLabel = ConfigureSheet.heading("")
@@ -147,10 +144,11 @@ public final class ConfigureSheet: NSObject {
             cell.yPlacement = .none
             cell.customPlacementConstraints = [label.centerYAnchor.constraint(equalTo: control.centerYAnchor)]
         }
-        // Headings span both columns, so their (changing) text never sizes the label column.
+        // The tree has its own root label; give it both columns.
         for r in 0..<grid.numberOfRows {
             let row = grid.row(at: r)
-            guard row.numberOfCells > 0, row.cell(at: 0).contentView is Heading else { continue }
+            let first = row.cell(at: 0).contentView
+            guard first is Heading || first is PolytopeTreeView else { continue }
             row.mergeCells(in: NSRange(location: 0, length: grid.numberOfColumns))
             row.cell(at: 0).xPlacement = .leading
         }
@@ -180,11 +178,11 @@ public final class ConfigureSheet: NSObject {
         }
         NSLayoutConstraint.activate([
             grid.topAnchor.constraint(equalTo: page.topAnchor, constant: 14),
-            grid.leadingAnchor.constraint(equalTo: page.leadingAnchor, constant: 20),
-            grid.trailingAnchor.constraint(lessThanOrEqualTo: page.trailingAnchor, constant: -20),
+            grid.leadingAnchor.constraint(equalTo: page.leadingAnchor, constant: 12),
+            grid.trailingAnchor.constraint(lessThanOrEqualTo: page.trailingAnchor, constant: -12),
             row.topAnchor.constraint(greaterThanOrEqualTo: grid.bottomAnchor, constant: 14),
-            row.trailingAnchor.constraint(equalTo: page.trailingAnchor, constant: -20),
-            row.leadingAnchor.constraint(greaterThanOrEqualTo: page.leadingAnchor, constant: 20),
+            row.trailingAnchor.constraint(equalTo: page.trailingAnchor, constant: -12),
+            row.leadingAnchor.constraint(greaterThanOrEqualTo: page.leadingAnchor, constant: 12),
             row.bottomAnchor.constraint(equalTo: page.bottomAnchor, constant: -14),
         ])
         return page
@@ -201,7 +199,6 @@ public final class ConfigureSheet: NSObject {
         super.init()
 
         Self.popup(projection, PolychoraSettings.Projection.allCases, \.label)
-        Self.popup(fly, PolychoraSettings.FlyThrough.allCases, \.label)
         Self.popup(theme, Theme.all, \.name)
         Self.popup(surfaces, PolychoraSettings.Surfaces.allCases, \.label)
         Self.popup(cellMaterial, PolychoraSettings.CellMaterial.allCases, \.label)
@@ -215,32 +212,41 @@ public final class ConfigureSheet: NSObject {
         theme.action = #selector(themeChanged)
 
         let all = [Self.button("Restore All", self, #selector(restoreAll))]
-        // The tree replaces the fly-through presets once it is shown.
-        let first: [(String, NSView)] = Self.showsPolytopeTree ? [("Polytopes:", tree)] : [("Fly-through:", fly)]
-        var general: [[NSView]] = (first + [("Projection:", projection), ("Theme:", theme), ("Surfaces:", surfaces),
-                                ("Cells:", cellMaterial)])
+        let controls: [(String, NSView)] = [("Projection:", projection), ("Theme:", theme),
+                                          ("Surfaces:", surfaces), ("Cells:", cellMaterial)]
+        var general: [[NSView]] = [[tree, NSGridCell.emptyContentView]] + controls
             .map { [NSTextField(labelWithString: $0.0), $0.1] }
         general += [inset, info, clock].map { [NSGridCell.emptyContentView, $0] }
+        let generalGrid = Self.grid(general)
+        // The spanning tree would otherwise push the menus to its far right.
+        generalGrid.column(at: 0).width = 104
 
         var colors: [[NSView]] = [[Self.heading("Signature colors"), NSGridCell.emptyContentView]]
         var colorSliders: [(NSTextField, NSView)] = []
-        for (i, kind) in PolytopeKind.allCases.enumerated() {
-            let label = NSTextField(labelWithString: kind.info.name + ":")
-            let swatch = swatches[i]
-            swatch.wantsLayer = true
-            swatch.layer?.cornerRadius = 3
-            swatch.translatesAutoresizingMaskIntoConstraints = false
-            swatch.widthAnchor.constraint(equalToConstant: Self.swatchSize).isActive = true
-            swatch.heightAnchor.constraint(equalToConstant: Self.swatchSize).isActive = true
-            let slider = hueSliders[i]
-            slider.controlSize = .small
-            slider.widthAnchor.constraint(equalToConstant: Self.sliderWidth - Self.swatchSize - 6).isActive = true
-            slider.target = self
-            slider.action = #selector(hueChanged)
-            let row = NSStackView(views: [swatch, slider])
-            row.spacing = 6
-            colors.append([label, row])
-        }
+        Self.popup(leaf, leaves, \.name)
+        leaf.target = self
+        leaf.action = #selector(loadHue)
+        swatch.wantsLayer = true
+        swatch.layer?.cornerRadius = 3
+        swatch.widthAnchor.constraint(equalToConstant: Self.swatchSize).isActive = true
+        swatch.heightAnchor.constraint(equalToConstant: Self.swatchSize).isActive = true
+        hue.controlSize = .small
+        hue.maxValue = 360
+        hue.widthAnchor.constraint(equalToConstant: 200).isActive = true
+        hue.target = self
+        hue.action = #selector(editHue)
+        hueValue.widthAnchor.constraint(equalToConstant: 36).isActive = true
+        hue.setAccessibilityLabel("Base hue")
+        let baseHue = NSTextField(labelWithString: "Base hue:")
+        let hueTip = """
+            Changing the base hue shifts the whole palette. Faces shared by unlike cells use +100°.
+            On the rectified and truncated forms, the original cells use the base hue and the new corner cells use +100°.
+            On the grand antiprism, the rings use the base hue and −100°, and the tetrahedra use +100°.
+            """
+        for control in [baseHue, swatch, hue, hueValue] { control.toolTip = hueTip }
+        disco.toolTip = "Disco replaces the base hue offsets with cycling colors for individual faces and cells."
+        colors.append([NSTextField(labelWithString: "Polytope:"), NSStackView(views: [leaf, resetHue])])
+        colors.append([baseHue, NSStackView(views: [swatch, hue, hueValue])])
         colors += [disco, frameColored].map { [NSGridCell.emptyContentView, $0] }
         colors.append([surfacesLabel, NSGridCell.emptyContentView])
         for (title, slider, ends) in [("Color intensity:", intensity, ["Less", "More"]),
@@ -290,7 +296,7 @@ public final class ConfigureSheet: NSObject {
 
         let restore = { (sel: Selector) in [Self.button("Restore this tab", self, sel)] }
         let pages: [(String, NSView)] = [
-            ("General", Self.page(Self.grid(general), restore: restore(#selector(restoreGeneral)) + all)),
+            ("General", Self.page(generalGrid, restore: restore(#selector(restoreGeneral)) + all)),
             ("Colors", Self.page(Self.grid(colors, sliders: colorSliders), restore: restore(#selector(restoreColors)))),
             ("Tempo", Self.page(Self.grid(tempo, sliders: tempoSliders), restore: restore(#selector(restoreTempo)))),
             ("Advanced", Self.page(Self.grid(advanced, sliders: [(fpsLabel, targetFPS)]),
@@ -304,20 +310,36 @@ public final class ConfigureSheet: NSObject {
         for (title, page) in pages {
             let item = NSTabViewItem(identifier: title)
             item.label = title
-            item.view = page
-            tabs.addTabViewItem(item)
             let size = page.fittingSize
             content = NSSize(width: max(content.width, size.width), height: max(content.height, size.height))
+            let scroll = NSScrollView()
+            scroll.drawsBackground = false
+            scroll.hasHorizontalScroller = true
+            scroll.hasVerticalScroller = true
+            scroll.autohidesScrollers = true
+            page.translatesAutoresizingMaskIntoConstraints = false
+            scroll.documentView = page
+            for (dimension, viewport, minimum) in [
+                (page.widthAnchor, scroll.contentView.widthAnchor, size.width),
+                (page.heightAnchor, scroll.contentView.heightAnchor, size.height),
+            ] {
+                dimension.constraint(greaterThanOrEqualToConstant: ceil(minimum)).isActive = true
+                let fill = dimension.constraint(equalTo: viewport)
+                fill.priority = .fittingSizeCompression
+                fill.isActive = true
+            }
+            item.view = scroll
+            tabs.addTabViewItem(item)
         }
         // The tab view's chrome around its content: measured, since NSTabView doesn't report a fitting size.
         tabs.frame = NSRect(x: 0, y: 0, width: 1000, height: 1000)
         let chrome = NSSize(width: 1000 - tabs.contentRect.width, height: 1000 - tabs.contentRect.height)
         tabs.translatesAutoresizingMaskIntoConstraints = false
-        // Below required: System Settings briefly lays the sheet out shorter while presenting it, and a
-        // required size would make Auto Layout break the insets instead (they stay broken afterwards).
-        for c in [tabs.widthAnchor.constraint(equalToConstant: ceil(content.width + chrome.width)),
+        // Keep the preferred size below AppKit's window-sizing priority. System
+        // Settings crops wide sheets and briefly offers less height while presenting.
+        for c in [tabs.widthAnchor.constraint(equalToConstant: min(438, ceil(content.width + chrome.width))),
                   tabs.heightAnchor.constraint(equalToConstant: ceil(content.height + chrome.height))] {
-            c.priority = NSLayoutConstraint.Priority(999)
+            c.priority = NSLayoutConstraint.Priority(490)
             c.isActive = true
         }
 
@@ -328,7 +350,7 @@ public final class ConfigureSheet: NSObject {
         for b in [cancel, ok] { b.widthAnchor.constraint(equalToConstant: Self.buttonWidth).isActive = true }
         let buttons = NSStackView(views: [cancel, ok])
 
-        // Explicit constraints: the tab view's size is fixed, so nothing else may claim its width.
+        // Anchor the action row to the host, outside the scrollable pages.
         for v in [tabBar, tabs, buttons] as [NSView] {
             v.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(v)
@@ -338,8 +360,8 @@ public final class ConfigureSheet: NSObject {
             tabBar.topAnchor.constraint(equalTo: root.topAnchor, constant: 14),
             tabBar.centerXAnchor.constraint(equalTo: tabs.centerXAnchor),
             tabs.topAnchor.constraint(equalTo: tabBar.bottomAnchor, constant: 4),
-            tabs.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 20),
-            tabs.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -20),
+            tabs.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 16),
+            tabs.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -16),
             buttons.topAnchor.constraint(equalTo: tabs.bottomAnchor, constant: 16),
             buttons.trailingAnchor.constraint(equalTo: tabs.trailingAnchor),
             buttons.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -20),
@@ -361,7 +383,6 @@ public final class ConfigureSheet: NSObject {
     private func load() {
         let s = settings
         projection.selectItem(at: s.projection.rawValue)
-        fly.selectItem(at: s.flyThrough.rawValue)
         theme.selectItem(withTitle: s.theme)
         surfaces.selectItem(at: PolychoraSettings.Surfaces.allCases.firstIndex(of: s.surfaces) ?? 1)
         cellMaterial.selectItem(at: s.cellMaterial.rawValue)
@@ -371,7 +392,6 @@ public final class ConfigureSheet: NSObject {
         clock.state = s.showClock ? .on : .off
         tree.modes = s.polytopeModes
 
-        for (i, kind) in PolytopeKind.allCases.enumerated() { hueSliders[i].doubleValue = Double(s.hue(of: kind)) }
         disco.state = s.disco ? .on : .off
         frameColored.state = s.frameColored ? .on : .off
         adjustedTheme = s.theme
@@ -390,7 +410,7 @@ public final class ConfigureSheet: NSObject {
                                        ?? PolychoraSettings.targetFPSSteps.firstIndex(of: 60)!)
         fps.state = s.showFPS ? .on : .off
         targetFPSChanged()
-        hueChanged()
+        loadHue()
     }
 
     private func collect() {
@@ -402,16 +422,7 @@ public final class ConfigureSheet: NSObject {
         settings.insetCells = inset.state == .on
         settings.showInfo = info.state == .on
         settings.showClock = clock.state == .on
-        if Self.showsPolytopeTree {
-            settings.polytopeModes = tree.modes
-        } else {
-            settings.flyThrough = .init(rawValue: fly.indexOfSelectedItem) ?? .large
-        }
-
-        for (i, kind) in PolytopeKind.allCases.enumerated() {
-            let id = Taxonomy.id(of: kind), hue = Float(hueSliders[i].doubleValue)
-            settings.hues[id] = abs(hue - Taxonomy.defaultHue(of: id)) < 0.5 ? nil : hue
-        }
+        settings.polytopeModes = tree.modes
         settings.disco = disco.state == .on
         settings.frameColored = frameColored.state == .on
         storeAdjust()
@@ -450,15 +461,32 @@ public final class ConfigureSheet: NSObject {
         hueChanged()
     }
 
-    /// Swatches show each hue in the selected theme's cell colour.
+    private var leafID: String { leaves[leaf.indexOfSelectedItem].id }
+
+    @objc private func loadHue() {
+        hue.floatValue = settings.hue(of: leafID)
+        hueValue.stringValue = "\(Int(hue.floatValue.rounded()))°"
+        resetHue.isEnabled = settings.hues[leafID] != nil
+        hueChanged()
+    }
+
+    @objc private func editHue() {
+        settings.hues[leafID] = hue.floatValue
+        loadHue()
+    }
+
+    @objc private func clearHue() {
+        settings.hues[leafID] = nil
+        loadHue()
+    }
+
+    /// Show the selected hue in the theme's cell colour.
     @objc private func hueChanged() {
         let t = Theme.named(theme.titleOfSelectedItem ?? Theme.ink.name)
         let linear = CGColorSpace(name: CGColorSpace.linearDisplayP3)!
         let chroma = Float(Self.multiplier(of: intensity))
-        for (i, swatch) in swatches.enumerated() {
-            let c = t.cellColor(hue: Float(hueSliders[i].doubleValue), intensity: chroma)
-            swatch.layer?.backgroundColor = CGColor(colorSpace: linear, components: [CGFloat(c.x), CGFloat(c.y), CGFloat(c.z), 1])
-        }
+        let c = t.cellColor(hue: hue.floatValue, intensity: chroma)
+        swatch.layer?.backgroundColor = CGColor(colorSpace: linear, components: [CGFloat(c.x), CGFloat(c.y), CGFloat(c.z), 1])
     }
 
     @objc private func surfacesChanged() {

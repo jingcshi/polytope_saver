@@ -24,7 +24,8 @@ struct InfoCard {
     let rows: [[Field]]
     let note: String?
 
-    init(_ p: Polytope, selection: CardSelection?, slide: SlideCaption?, template: PolytopeProfile? = nil) {
+    init(_ p: Polytope, selection: CardSelection?, slide: SlideCaption?,
+         surfaces: PolychoraSettings.Surfaces = .cells, template: PolytopeProfile? = nil) {
         let i = p.kind.info, n = p.geometry.inventory
         let profile = template ?? i.profile
         title = i.name
@@ -37,34 +38,40 @@ struct InfoCard {
         switch profile {
         case .regular, .star:
             diagram = nil
-            subtitle = [i.altName, i.schlafli].filter { !$0.isEmpty }.joined(separator: "   ")
-            let angle = String(format: "%.2f°", i.dichoralAngle).replacingOccurrences(of: ".00°", with: "°")
-            let cells = Field("cells", i.cellType, highlighted: active.contains(i.cellType))
-            let dual = Field("dual", i.dual)
-            fields.append([Field("faces", i.faceType), cells])
-            fields.append([figure, Field("dichoral angle", angle)])
-            fields.append([symmetry, dual])
+            subtitle = [i.altName, i.schlafli].compactMap { $0 }.joined(separator: "   ")
+            if let face = i.faceType, let cell = i.cellType {
+                fields.append([Field("faces", face, highlighted: surfaces == .faces),
+                               Field("cells", cell, highlighted: active.contains(cell))])
+            }
+            var local = [figure]
+            if let degrees = i.dichoralAngle {
+                let angle = String(format: "%.2f°", degrees).replacingOccurrences(of: ".00°", with: "°")
+                local.append(Field("dichoral angle", angle))
+            }
+            fields.append(local)
+            fields.append([symmetry, i.dual.map { Field("dual", $0) }].compactMap { $0 })
             if case .star(let density) = profile {
                 total += " · χ = \(n.characteristic)"
                 if let density { fields.append([Field("density", String(density))]) }
-            } else if i.analogue != "none" {
-                fields.append([Field("3D analogue", i.analogue)])
+            } else if let analogue = i.analogue {
+                fields.append([Field("3D analogue", analogue)])
             }
         case .uniform, .exceptional:
-            subtitle = i.altName
             if case .uniform(let chain) = profile { diagram = chain } else { diagram = nil }
+            subtitle = diagram?.symbol ?? i.altName ?? ""
             if case .exceptional(let text) = profile { interpretation = text }
             let names = [3: "triangles", 4: "squares", 5: "pentagons", 6: "hexagons", 8: "octagons",
                          10: "decagons", 12: "dodecagons"]
+            let polygons = n.faceSizes.sorted { $0.key < $1.key }.map { size, count in
+                "\(count) \(names[size] ?? "\(size)-gons")"
+            }
+            fields.append([Field("faces", polygons.joined(separator: " · "), highlighted: surfaces == .faces)])
             for (k, entry) in n.cellTypes.sorted(by: { $0.key < $1.key }).enumerated() {
                 fields.append([Field(k == 0 ? "cells" : "", "\(entry.value) \(entry.key)",
                                      highlighted: active.contains(entry.key))])
             }
-            let polygons = n.faceSizes.sorted { $0.key < $1.key }.map { size, count in
-                "\(count) \(names[size] ?? "\(size)-gons")"
-            }
-            fields.append([Field("faces", polygons.joined(separator: " · "))])
-            fields.append([figure, symmetry])
+            fields.append([figure])
+            fields.append([symmetry])
         }
         counts = total
         rows = fields
@@ -80,6 +87,6 @@ struct InfoCard {
             case .cellType, .layer: interpretation = "Selection \(position) · \(size) \(size == 1 ? "cell" : "cells")"
             }
         }
-        note = slide?.note ?? interpretation
+        note = slide?.note ?? selection?.group.caption ?? interpretation
     }
 }

@@ -19,7 +19,10 @@ let shaderURL = URL(fileURLWithPath: #filePath)
     .appendingPathComponent("Shaders/Polychora.metal")
 let loadShader = { try String(contentsOf: shaderURL, encoding: .utf8) }
 
-let kindNames: [String: PolytopeKind] = ["5": .cell5, "8": .cell8, "16": .cell16, "24": .cell24, "120": .cell120, "600": .cell600]
+let kindNames: [String: PolytopeKind] = [
+    "5": .cell5, "8": .cell8, "16": .cell16, "24": .cell24, "120": .cell120, "600": .cell600,
+    "r8": .rectifiedTesseract, "t8": .truncatedTesseract, "r24": .rectified24, "ga": .grandAntiprism,
+]
 
 func usageError(_ message: String) -> Never {
     FileHandle.standardError.write(Data("PolychoraPreview: \(message)\n".utf8))
@@ -42,7 +45,7 @@ func number(_ name: String, in range: ClosedRange<Double>? = nil) -> Double? {
 
 func selectedKind() -> PolytopeKind? {
     guard let name = argument("--kind") else { return nil }
-    guard let kind = kindNames[name] else { usageError("unknown --kind \(name); expected 5|8|16|24|120|600") }
+    guard let kind = kindNames[name] else { usageError("unknown --kind \(name); expected 5|8|16|24|120|600|r8|t8|r24|ga") }
     return kind
 }
 
@@ -120,10 +123,9 @@ if CommandLine.arguments.contains("--bench") {
 }
 
 // The options sheet, rendered to a PNG for layout checks.
-//   PolychoraPreview --sheet out.png [--tab 0…3] [--tree]
+//   PolychoraPreview --sheet out.png [--tab 0…3]
 if let out = argument("--sheet") {
     guard let tab = Int(argument("--tab") ?? "0"), (0...3).contains(tab) else { usageError("--tab expects 0…3") }
-    ConfigureSheet.showsPolytopeTree = CommandLine.arguments.contains("--tree")
     let sheet = ConfigureSheet(settings: PolychoraSettings()) { _ in }
     sheet.select(tab: tab)
     let v = sheet.window.contentView!
@@ -271,7 +273,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let ch = e.charactersIgnoringModifiers?.lowercased() else { return false }
         let kinds = PolytopeKind.allCases
         switch ch {
-        case "1", "2", "3", "4", "5", "6": update { $0.polytope = kinds[Int(ch)! - 1] }
+        case "1", "2", "3", "4", "5", "6", "7", "8", "9": update { $0.polytope = kinds[Int(ch)! - 1] }
+        case "b": update { $0.polytope = .grandAntiprism }
         case "0": update { $0.polytope = nil }
         case "p": update { $0.projection = .init(rawValue: ($0.projection.rawValue + 1) % 3)! }
         case "t":
@@ -305,7 +308,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func printHelp() {
         print("""
-        keys: ←/→ prev/next · 1-6 pick polytope · 0 cycle all · p projection mode · t theme
+        keys: ←/→ prev/next · 1-9 pick polytope · b grand antiprism · 0 cycle all · p projection mode · t theme
               i info · v fly-through · c clock · g frame rate · s surfaces
               a acrylic/resin · x inset cells · m frame colours · d disco · +/- speed
               space pause · r reload shaders · f fullscreen · h help

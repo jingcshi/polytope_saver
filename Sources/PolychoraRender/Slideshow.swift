@@ -238,11 +238,22 @@ public final class Slideshow {
 
     public func advance(by dt: Double) {
         let (i, start) = locate(timelineTime)
-        let state = sample(cycle[i], timelineTime - start)
+        let current = cycle[i]
+        let state = sample(current, timelineTime - start)
         let spin = state.spin
         timelineTime += dt
         rotationTime += dt * settings.speed * spin
         highlightTime += dt * spin
+
+        // A mixed-cell presentation has an opening sequence, unlike a cyclic
+        // tour of equivalent rings. Reset only its selection clock on entry.
+        if timelineTime >= start + segmentLength(current) {
+            let (next, entry) = locate(timelineTime)
+            if !PolytopeKind.classics.contains(cycle[next]) {
+                ringTime = timelineTime - entry
+                return
+            }
+        }
 
         // A staged hand-over has a gap with no volume. Only start one if it can finish before
         // the camera moves, even when spin-down itself lasts less than two seconds.
@@ -271,6 +282,8 @@ public final class Slideshow {
         let target = delta > 0 ? start + segmentLength(c[i])
                                : start - segmentLength(c[(i - 1 + c.count) % c.count])
         timelineTime = target + durations.fade / 2
+        let (next, _) = locate(timelineTime)
+        if !PolytopeKind.classics.contains(c[next]) { ringTime = durations.fade / 2 }
     }
 
     /// Manual overrides for the preview app and snapshots; nil returns to the timeline.

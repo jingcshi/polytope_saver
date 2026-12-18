@@ -8,6 +8,34 @@ import Testing
 /// Exercise the actual Swift/Metal interface. Compare related frames, not machine-specific golden PNGs.
 @Suite(.enabled(if: MTLCreateSystemDefaultDevice()?.supportsFamily(.apple1) == true))
 struct RenderingTests {
+    @Test(arguments: [PolytopeKind.rectifiedTesseract, .truncatedTesseract, .rectified24, .grandAntiprism])
+    func mixedPresentations(_ kind: PolytopeKind) throws {
+        let r = try renderer()
+        r.surfaces = .cells
+        r.cellMaterial = .resin
+        let p = r.polytope(kind)
+        let accents = Renderer.cellAccents(p)
+        #expect(Set(accents).count == (kind == .grandAntiprism ? 3 : 2))
+        var frame = Slideshow(settings: PolychoraSettings(), randomStart: false).frame()
+        frame.kind = kind
+        frame.fade = 1
+        frame.stage = .view
+        frame.focus = 1
+        for stereo in [0.0, 1.0] {
+            frame.stereo = stereo
+            func render(_ index: Int) throws -> Data {
+                frame.highlight = Double(index)
+                let group = try #require(r.cardSelection(frame))
+                let card = InfoCard(p, selection: group, slide: nil)
+                #expect(card.note == p.selections[index].caption)
+                let image = try #require(r.snapshot(frame, width: 256, height: 160))
+                return try #require(image.dataProvider?.data) as Data
+            }
+            let first = try render(0), second = try render(1), mixed = try render(2)
+            #expect(first != second && mixed != first && mixed != second)
+        }
+    }
+
     private func renderer() throws -> Renderer {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()

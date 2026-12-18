@@ -2,23 +2,26 @@ import simd
 
 public enum PolytopeKind: Int, CaseIterable, Codable, Sendable {
     case cell5, cell8, cell16, cell24, cell120, cell600
+    case rectifiedTesseract, truncatedTesseract, rectified24, grandAntiprism
+
+    public static let classics: [Self] = [.cell5, .cell8, .cell16, .cell24, .cell120, .cell600]
 }
 
 public struct PolytopeInfo: Sendable {
     public private(set) var profile: PolytopeProfile = .regular
     public let name: String
-    public let altName: String
-    public let schlafli: String
-    public let cellType: String
-    public let faceType: String
+    public private(set) var altName: String? = nil
+    public private(set) var schlafli: String? = nil
+    public private(set) var cellType: String? = nil
+    public private(set) var faceType: String? = nil
     public let vertexFigure: String
     public let symmetry: String
     public let symmetryOrder: Int
     /// 3D analogue of the polytope. 24-cell is unique to 4D.
-    public let analogue: String
+    public private(set) var analogue: String? = nil
     /// Interior angle between adjacent cells, in degrees.
-    public let dichoralAngle: Double
-    public let dual: String
+    public private(set) var dichoralAngle: Double? = nil
+    public private(set) var dual: String? = nil
 }
 
 extension PolytopeKind {
@@ -39,7 +42,7 @@ extension PolytopeKind {
         case .cell24:
             return PolytopeInfo(name: "24-cell", altName: "icositetrachoron", schlafli: "{3,4,3}",
                                 cellType: "octahedra", faceType: "triangles", vertexFigure: "cube",
-                                symmetry: "F₄", symmetryOrder: 1152, analogue: "none", dichoralAngle: 120, dual: "self-dual")
+                                symmetry: "F₄", symmetryOrder: 1152, dichoralAngle: 120, dual: "self-dual")
         case .cell120:
             return PolytopeInfo(name: "120-cell", altName: "hecatonicosachoron", schlafli: "{5,3,3}",
                                 cellType: "dodecahedra", faceType: "pentagons", vertexFigure: "tetrahedron",
@@ -48,6 +51,23 @@ extension PolytopeKind {
             return PolytopeInfo(name: "600-cell", altName: "hexacosichoron", schlafli: "{3,3,5}",
                                 cellType: "tetrahedra", faceType: "triangles", vertexFigure: "icosahedron",
                                 symmetry: "H₄", symmetryOrder: 14400, analogue: "icosahedron", dichoralAngle: 164.4775, dual: "120-cell")
+        case .rectifiedTesseract:
+            return PolytopeInfo(profile: .uniform(WythoffChain(4, 3, 3, active: [1])),
+                                name: "Rectified 8-cell",
+                                vertexFigure: "triangular prism", symmetry: "B₄", symmetryOrder: 384)
+        case .truncatedTesseract:
+            return PolytopeInfo(profile: .uniform(WythoffChain(4, 3, 3, active: [0, 1])),
+                                name: "Truncated 8-cell",
+                                vertexFigure: "triangular pyramid", symmetry: "B₄", symmetryOrder: 384)
+        case .rectified24:
+            return PolytopeInfo(profile: .uniform(WythoffChain(3, 4, 3, active: [1])),
+                                name: "Rectified 24-cell",
+                                vertexFigure: "triangular prism", symmetry: "F₄", symmetryOrder: 1152)
+        case .grandAntiprism:
+            return PolytopeInfo(profile: .exceptional("Two linked rings of ten pentagonal antiprisms"),
+                                name: "Grand antiprism", altName: "exceptional uniform polychoron",
+                                vertexFigure: "12 triangles and 2 quadrilaterals",
+                                symmetry: "H₂ × H₂ extension", symmetryOrder: 400)
         }
     }
 
@@ -59,14 +79,16 @@ extension PolytopeKind {
         let phi = (1 + 5.0.squareRoot()) / 2
         switch self {
         case .cell5: return (.petrie, 2 * .pi / 5)
-        case .cell8, .cell16: return (.leftIsoclinic(axis: [1, 0, 0]), .pi / 2)
-        case .cell24: return (.leftIsoclinic(axis: [1, 1, 1]), .pi / 3)
-        case .cell120, .cell600: return (.leftIsoclinic(axis: [1, 1 / phi, 0]), .pi / 5)
+        case .cell8, .cell16, .rectifiedTesseract, .truncatedTesseract:
+            return (.leftIsoclinic(axis: [1, 0, 0]), .pi / 2)
+        case .cell24, .rectified24: return (.leftIsoclinic(axis: [1, 1, 1]), .pi / 3)
+        case .cell120, .cell600, .grandAntiprism:
+            return (.leftIsoclinic(axis: [1, 1 / phi, 0]), .pi / 5)
         }
     }
 }
 
-/// A regular 4-polytope inscribed in the unit 3-sphere.
+/// A uniform 4-polytope inscribed in the unit 3-sphere.
 public struct Polytope: Sendable {
     public let kind: PolytopeKind
     public let geometry: PolytopeGeometry

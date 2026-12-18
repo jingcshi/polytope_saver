@@ -3,6 +3,42 @@ import Testing
 import PolytopeKit
 
 @Suite struct TimelineTests {
+    @Test func newPresentationsBeginAtTheirFirstSelection() {
+        var settings = PolychoraSettings()
+        settings.flyThrough = .off
+        let show = Slideshow(settings: settings, randomStart: false)
+        show.seek(timeline: 6 * 128 - 0.01, rotation: 4)
+        show.advance(by: 0.02)
+        #expect(show.frame().kind == .rectifiedTesseract)
+        #expect(show.frame().highlight < 0.01)
+        for kind in [PolytopeKind.truncatedTesseract, .rectified24, .grandAntiprism] {
+            show.advance(by: 12)
+            show.skip(1)
+            #expect(show.frame().kind == kind)
+            #expect(show.frame().highlight < 1)
+        }
+    }
+
+    @Test func uniformFamiliesKeepBothFlyThroughsAndDissolves() {
+        var settings = PolychoraSettings()
+        settings.setMode(.hide, for: "convex-regular")
+        settings.setMode(.flyThrough, for: "convex-uniform")
+        let show = Slideshow(settings: settings, randomStart: false)
+        for (i, kind) in settings.shownKinds.enumerated() {
+            let start = Double(i) * 240
+            show.seek(timeline: start, rotation: 0)
+            #expect(show.frame().kind == kind && show.frame().fade == 0)
+            for (t, stereo) in [(90.0, 0.0), (210.0, 1.0)] {
+                show.seek(timeline: start + t, rotation: t)
+                let f = show.frame()
+                #expect(f.kind == kind && f.stage == .flyThrough && f.stereo == stereo)
+                #expect(f.approach == 1 && f.yaw > 0)
+            }
+            show.seek(timeline: start + 120, rotation: 0)
+            #expect(show.frame().stage == .transition)
+        }
+    }
+
     @Test func travelIsMonotoneAndContinuous() {
         #expect(abs(travel(0)) < 1e-12)
         #expect(abs(travel(1) - 1) < 1e-12)

@@ -332,6 +332,17 @@ public final class Renderer {
             composite: try pipeline("background_vs", "oit_composite_fs", blend: false, transparent: true))
     }
 
+    /// OKLCH offsets from the user-selected signature. Keep the two antiprism
+    /// rings distinct even when both are shown together.
+    static func cellAccents(_ p: Polytope) -> [Float] {
+        let cells = p.geometry.cells
+        return cells.indices.map { c in
+            if cells[c].type != cells[0].type { return 100 }
+            if p.kind == .grandAntiprism && p.cellOrbit[c] != p.cellOrbit[0] { return -100 }
+            return 0
+        }
+    }
+
     private func model(_ kind: PolytopeKind) -> Model {
         if let m = models[kind] { return m }
         let p = Polytope.make(kind)
@@ -359,15 +370,19 @@ public final class Renderer {
             Instance(a: f4(v), info: [-1, Float((edgeCount + i) * words), 0, 0])
         }
         var tris: [Instance] = []
+        let accents = Self.cellAccents(p)
         for (fi, face) in p.faces.enumerated() {
             let cr = p.cellRing[p.faceCells[fi].x]
             let ring: Float = p.cellRingCount > 1 && cr == p.cellRing[p.faceCells[fi].y] ? Float(cr) / cellRings : -1
+            // Distinguish the shared interface from faces within the inherited family.
+            let pair = p.faceCells[fi]
+            let accent: Float = p.geometry.cells[pair.x].type != p.geometry.cells[pair.y].type ? 100 : 0
             // Fan triangle (a, b, c): bc is always on the polygon border; ab only for the first
             // triangle (flag 1), ac only for the last (flag 2).
             for k in 1..<(face.count - 1) {
                 let border = (k == 1 ? 1 : 0) + (k == face.count - 2 ? 2 : 0)
                 tris.append(Instance(a: f4(p.vertices[face[0]]), b: f4(p.vertices[face[k]]),
-                                     c: f4(p.vertices[face[k + 1]]), info: [ring, Float(fi), Float(border), 0]))
+                                     c: f4(p.vertices[face[k + 1]]), info: [ring, Float(fi), Float(border), accent]))
             }
         }
         let centroids = p.cells.map { c in c.reduce(Vec4.zero) { $0 + p.vertices[$1] } / Double(c.count) }
@@ -382,7 +397,7 @@ public final class Renderer {
                     let sides = (k == 1 ? 1 : 0) | 2 | (k == face.count - 2 ? 4 : 0)
                     cellTris.append(Instance(a: f4(p.vertices[face[0]]), b: f4(p.vertices[face[k]]),
                                              c: f4(p.vertices[face[k + 1]]),
-                                             info: [0, Float(cell), Float(sides), 0]))
+                                             info: [0, Float(cell), Float(sides), accents[cell]]))
                 }
             }
             return start..<cellTris.count

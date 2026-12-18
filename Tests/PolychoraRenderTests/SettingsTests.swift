@@ -47,6 +47,8 @@ import PolytopeKit
         #expect(s.mode(of: .cell120) == .flyThrough)
         #expect(s.mode(of: .cell8) == .view)
         s.setMode(.hide, for: "convex-regular")
+        #expect(s.shownKinds == [.rectifiedTesseract, .truncatedTesseract, .rectified24, .grandAntiprism])
+        s.setMode(.hide, for: "convex-uniform")
         #expect(PolytopeKind.allCases.allSatisfy { s.mode(of: $0) == .hide })
         #expect(s.shownKinds == PolytopeKind.allCases)    // all hidden falls back to all
         s.setMode(.flyThrough, for: Taxonomy.id(of: .cell8))
@@ -56,6 +58,54 @@ import PolytopeKit
         #expect(PolytopeKind.allCases.allSatisfy { s.mode(of: $0) == .flyThrough })
         s.flyThrough = .off
         #expect(s.polytopeModes == [Taxonomy.root.id: .view])
+    }
+
+    @Test func shippedTreeContainsEveryKindOnce() {
+        let nodes = Taxonomy.shippedNodes
+        #expect(nodes.compactMap(\.kind) == PolytopeKind.allCases)
+        #expect(nodes.filter(\.isLeaf).map(\.id) == [
+            "cell5", "cell8", "cell16", "cell24", "cell120", "cell600",
+            "rectified-tesseract", "truncated-tesseract", "rectified-24-cell", "grand-antiprism",
+        ])
+        #expect(nodes.filter { !$0.isLeaf }.map(\.id) == [
+            "polychora", "convex-regular", "convex-uniform", "family-8-16", "family-24", "special",
+        ])
+    }
+
+    @Test func familyRangesDivideAmongShippedChildrenAndRespectOverrides() {
+        var s = PolychoraSettings()
+        #expect(PolytopeKind.allCases.prefix(6).map { s.hue(of: $0) } == [29, 264, 100, 330, 200, 145])
+        s.hueRanges["convex-uniform"] = 0...300
+        #expect(s.hue(of: .rectifiedTesseract) == 25)
+        #expect(s.hue(of: .truncatedTesseract) == 75)
+        #expect(s.hue(of: .rectified24) == 150)
+        #expect(s.hue(of: .grandAntiprism) == 250)
+        s.hueRanges["family-8-16"] = 200...240
+        s.hues["rectified-tesseract"] = 42
+        #expect(s.hue(of: .rectifiedTesseract) == 42)
+        #expect(s.hue(of: .truncatedTesseract) == 230)
+        s.hueRanges["convex-regular"] = 0...60
+        #expect(s.hue(of: .cell5) == 5)
+        s.restoreGeneral()
+        #expect(s.hue(of: .cell5) == 5)
+        s.restoreColors()
+        #expect(s.hueRanges.isEmpty && s.hues.isEmpty)
+        #expect(s.hue(of: .cell5) == 29)
+    }
+
+    @Test func storedLeafOverridesSurviveFamilyEdits() {
+        let d = scratchDefaults()
+        d.set(["cell8": 17.5], forKey: "hues")
+        d.set(["convex-regular": [0, 120], "family-24": [350, 1], "special": [0, 365],
+               "missing": [10, 50], "cell5": [3, 4]], forKey: "hueRanges")
+        var s = PolychoraSettings.load(from: d)
+        #expect(s.hueRanges == ["convex-regular": 0...120])
+        s.hueRanges["convex-regular"] = 100...220
+        s.save(to: d)
+        let t = PolychoraSettings.load(from: d)
+        #expect(t.hueRanges == s.hueRanges)
+        #expect(t.hue(of: .cell8) == 17.5)
+        #expect(t.hue(of: .cell5) == 110)
     }
 
     @Test func hueRangesPartitionTheWheel() {

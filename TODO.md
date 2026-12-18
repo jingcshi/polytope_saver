@@ -3,24 +3,69 @@
 ## Decided
 
 - Visualisation: perspective and stereographic, morphing within each polytope's slot.
-- Elements: steel tubes and joints, optionally translucent faces or one ring of solid-looking cells.
+- Elements: steel tubes and joints, optionally translucent faces or a selection of cells. Reserve “ring” for a verified face-connected cycle.
 - Motion: Hopf-aligned isoclinic rotation (Petrie double rotation for the 5-cell) + slow drift.
 - Extras: info card, clock, slideshow of all six, options sheet.
 - Fly-through: stop rotation → camera to projection centre → 360° pan → withdraw; off / 120+600 / all. Tempo: Animation (hold, fades, morph), Pan, Motion (approach, withdraw), Rotation (ω; spin-up/down ∝ √ω), Ring (hold only).
 - Packaging: ExtensionKit `.appex` (private API) inside a stub `/Applications/Polychora.app`. Legacy `.saver` kept as `make install-legacy`; its host clipped the canvas to the wrong display's size on the secondary monitor (~30% of sessions), which nothing inside the bundle could fix.
 
+### Delivery levels
+
+Apply these cumulative levels to each new or revisited polytope. Each presentation should reveal a mathematical property through the image and motion.
+
+1. **Standard slideshow.** Full v1.1.0 treatment: perspective and stereographic projections with their morph, frame, faces and cells, rotation, fly-in and pan, dissolve, and Ink, Sky, Porcelain and Brass. True cross-sections will eventually join this baseline.
+2. **Enhanced standard slideshow.** Level 1 plus presentations within the same slot: distinguish face or cell types by colour, stage entries or exits, show a shape-specific decomposition and adapt the info card. For the rectified tesseract, reveal cuboctahedra, then tetrahedra, then a mixed neighbourhood showing their interlock.
+3. **Dedicated single-polytope slides.** Level 2 plus standalone views of a construction, dual or internal structure beyond the usual rings. This includes Relations that belong to one object.
+4. **Relations between polytopes.** Level 3 plus slides linking multiple objects by truncation, stellation, alternation, compound decomposition or other transformations. Redesign slideshow progression before introducing these links. Distinguish intermediate geometry from uniform endpoints.
+
 ## Now
+
+### v1.2 — Beyond regularity
+
+- [x] Generalise geometry, incidence and selection before adding any new polytopes (see Done).
+- [ ] Rectified and truncated tesseracts: first mixed-cell integration. Show how cuboctahedra or truncated cubes meet tetrahedra.
+- [ ] Rectified 24-cell: cubes and cuboctahedra.
+- [ ] Grand antiprism: two interlocking rings of ten pentagonal antiprisms and the connecting tetrahedra.
+- [ ] Void: black background, minimal key light and reflections; compare with and without a faint distant grid.
+- [ ] Activate the polytope selection tree in place of Fly-through presets; expose family hue ranges.
+
+### Feedback
 
 - [ ] Collect reviews from people running it on other Macs (first-launch flow on a clean machine, base M1/M2 frame rates, 60 Hz and 144 Hz displays).
 
 ## Later
 
-- [ ] Theme backgrounds, phase 2 (scenes; background stays out of the perspective → stereographic morph):
-  - [ ] Cosmos: Hubble-like star fields, nebulae, galaxies. Parallax during the fly-in, scene rotation for the pan, optional gravitational lensing.
-  - [ ] Gallery: an infinite, Escher-style lit corridor of mathematical art. A real 3D scene, dynamically rendered; parallax or a backdrop cylinder can't cover the pan.
-  - [ ] Cyber: remastered retro xscreensaver look. Floating equations, gear arcs and cube tessellations with background bokeh; info panels drawn as a HUD frame.
-  - [ ] Void: pure black, a faint distant slate-grey 3D perspective grid as scale anchor, and a minimal distant key light.
-- [ ] The 41 non-prismatic irregular uniform convex polychora
+### v1.3 — Hidden structures
+
+- [ ] Snub 24-cell: reveal the icosahedra exposed by removing an inscribed 24-cell from the 600-cell.
+- [ ] Single-object Relations (level 3): duality, constructions and internal compounds.
+- [ ] Redesign progression for multi-object Relations (level 4), preserving orientation across related slides. Explore complementary 16-cells in a tesseract and five 24-cells in the 600-cell.
+- [ ] Cosmos: star fields, dust and nebulae, subtle parallax on approach, rotation during the pan. Keep the environment independent of the projection morph.
+- [ ] Lightweight context rendering. Profile active and background geometry separately, including sustained dual-display use.
+
+### v1.4 — The regular stars
+
+- [ ] Start with convex individual cells: icosahedral 120-cell, grand 120-cell and grand 600-cell. Validate intrinsic incidence independently of the convex hull.
+- [ ] Winding-aware tessellation: distinguish structural edges from intersections and triangulation.
+- [ ] Exhibit the other seven Schläfli–Hess polychora as intersecting sheets with explicit fill semantics.
+- [ ] Cyber: an instrument display driven by the actual symmetry, rotation, selection and projection.
+
+### v1.5 — Sections
+
+- [ ] True 3D hyperplane sections through 4D geometry, eventually part of the standard slideshow.
+- [ ] Gallery: a 3D corridor of mathematical art, with reflections, parallax and full 360° pans.
+- [ ] Extend the convex uniform families.
+- [ ] Investigate multi-interval resin and optical depth for self-intersecting star cells.
+
+### Subsequent releases
+
+- [ ] Complete the 41 additional non-prismatic convex uniform polychora.
+- [ ] Scale rendering to the largest H₄ forms; refine materials, presentation and performance.
+- [ ] Curated programmes alongside the tree: The Six Classics, All Sixteen Regulars, Dualities, Exceptional Forms and Stars.
+
+### Catalogue reference (including the milestones above)
+
+- 41 additional non-prismatic convex uniform polychora
     - [ ] A₄ family (8)
         - Rectified 5-cell
         - Bitruncated 5-cell
@@ -67,7 +112,7 @@
         - Omnitruncated 120-cell
     - [ ] Non-Wythoffian (1)
         - Grand antiprism
-- [ ] The 10 regular star polychora, if rendering is feasible
+- 10 regular star polychora
     - Icosahedral 120-cell {3, 5, 5/2}
     - Small stellated 120-cell {5/2, 5, 3}
     - Great 120-cell {5, 5/2, 5}
@@ -78,10 +123,11 @@
     - Great icosahedral 120-cell {3, 5/2, 5}
     - Grand 600-cell {3, 3, 5/2}
     - Great grand stellated 120-cell {5/2, 3, 3}
-- [ ] When more polytopes ship: show the tree (replacing Fly-through), and expose family hue ranges rather than one slider per leaf.
 
 ## Done
 
+- [x] (v1.2) Four-corner info card. One-line element counts, selection-aware emphasis and an optional slide caption. Regular forms retain Schläfli symbols; templates support star χ and optional density, uniform composition with ringed diagrams, and exceptional structures.
+- [x] (v1.2) Generalised geometry, incidence and selection for the six classics. Derive adjacency and frame membership from oriented polygon boundaries, distinguish rotation orbits from verified rings, and reuse cell meshes across overlapping selections. Removed the 32-selection mask limit. All 43 tests passed; 42 preview PNGs matched the pre-change renders byte for byte.
 - [x] Refresh the README for v1.1.0, regenerate the Ink 120-cell resin thumbnails with `make thumbnail`, and remove the ten obsolete rendering trials from the repository root.
 - [x] [Polychora v1.1.0](https://github.com/jingcshi/polytope_saver/releases/tag/v1.1.0) (build 4): updated installation guide and Apple Silicon zip. All 37 tests passed; verified the extracted host and extension signatures, versions, architectures and Metal resources.
 - [x] (v1.1) Display P3 for SDR, EDR, swatches and PNGs. Signature and Disco palettes share hue-preserving OKLCH gamut mapping and a selective green/cyan boost (`Theme.greenCyanBoost`). Verified P3 output beyond sRGB, overlay profiles, EDR switching and colour-managed comparisons of all four frame-only themes.

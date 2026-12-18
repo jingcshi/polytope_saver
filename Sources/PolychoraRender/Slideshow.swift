@@ -2,6 +2,16 @@ import Foundation
 import simd
 import PolytopeKit
 
+public struct SlideCaption: Equatable, Sendable {
+    public let title: String
+    public let note: String
+
+    public init(title: String, note: String) {
+        self.title = title
+        self.note = note
+    }
+}
+
 /// Everything the renderer and overlay need for one frame.
 public struct FrameState {
     public var kind: PolytopeKind
@@ -15,6 +25,7 @@ public struct FrameState {
     /// Panorama yaw at the projection centre, radians.
     public var yaw: Double = 0
     public var stage: Stage = .view
+    public var caption: SlideCaption?
     /// Cell highlighting: the integer part picks the highlighted Hopf ring (modulo the ring count),
     /// the fraction drives the hand-over to the next.
     public var highlight: Double = 0

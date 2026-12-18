@@ -9,7 +9,7 @@ import PolytopeKit
 //   PolychoraPreview
 //   PolychoraPreview --snapshot out.png [--time rotationSeconds] [--timeline seconds] [--highlight seconds]
 //                    [--stereo 0…1] [--approach 0…1] [--yaw degrees] [--focus 0…1] [--fade 0…1]
-//                    [--surfaces faces|cells|none] [--frame signature] [--disco] [--overlay quadrants|compact]
+//                    [--surfaces faces|cells|none] [--frame signature] [--disco] [--overlay]
 //   PolychoraPreview --bench [--frames 240] [--samples 4]
 //   Both: [--kind 120] [--size WxH] [--theme Ink] [--detail 0|1|2] [--intensity x] [--opacity x]
 //         [--cell-material acrylic|resin] [--exp insetCells] [--inset K (enables insetCells)]
@@ -192,8 +192,7 @@ if let out = argument("--snapshot") {
     if argument("--frame") == "signature" { renderer.frameColored = true }
     renderer.disco = CommandLine.arguments.contains("--disco")
     var snapshot = renderer.snapshot(frame, width: width, height: height)
-    if let layout = argument("--overlay"), let shot = snapshot {
-        settings.overlayLayout = layout == "compact" ? .compact : .quadrants
+    if CommandLine.arguments.contains("--overlay"), let shot = snapshot {
         settings.showFPS = CommandLine.arguments.contains("--fps")
         snapshot = renderer.compositeOverlay(frame, settings: settings, onto: shot)
     }
@@ -260,7 +259,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let s = view.settings
         print("polytope=\(s.polytope.map { "\($0)" } ?? "all") projection=\(s.projection.label) theme=\(s.theme) " +
               "surfaces=\(s.surfaces.label) material=\(s.cellMaterial.label) insetCells=\(s.insetCells) " +
-              "speed=\(s.speed) layout=\(s.overlayLayout.label) fly=\(s.flyThrough.label)")
+              "speed=\(s.speed) fly=\(s.flyThrough.label)")
     }
 
     private func handle(_ e: NSEvent) -> Bool {
@@ -282,7 +281,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         case "i": update { $0.showInfo.toggle() }
         case "v": update { $0.flyThrough = .init(rawValue: ($0.flyThrough.rawValue + 1) % 3)! }
-        case "l": update { $0.overlayLayout = .init(rawValue: ($0.overlayLayout.rawValue + 1) % 2)! }
         case "c": update { $0.showClock.toggle() }
         case "g": update { $0.showFPS.toggle() }
         case "s":
@@ -308,7 +306,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func printHelp() {
         print("""
         keys: ←/→ prev/next · 1-6 pick polytope · 0 cycle all · p projection mode · t theme
-              i info · l info layout · v fly-through · c clock · g frame rate · s surfaces
+              i info · v fly-through · c clock · g frame rate · s surfaces
               a acrylic/resin · x inset cells · m frame colours · d disco · +/- speed
               space pause · r reload shaders · f fullscreen · h help
         shader: \(shaderURL.path) (auto-reloads on save)

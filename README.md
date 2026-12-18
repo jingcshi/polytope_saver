@@ -50,7 +50,7 @@ Run `make preview` from this checkout to rebuild the standalone preview after Sw
 
 - `s` surfaces · `a` acrylic/resin · `x` inset cells · `p` projection · `t` theme · `m` frame colours · `d` Disco
 - `←/→` previous/next · `1–6` pick polytope · `0` cycle all · `v` fly-through · `+/-` rotation speed · `space` pause
-- `i` info · `l` info layout · `c` clock · `g` frame rate · `f` fullscreen · `r` reload shaders · `h` help and current settings
+- `i` info · `c` clock · `g` frame rate · `f` fullscreen · `r` reload shaders · `h` help and current settings
 
 The first snapshot reproduces the README image. Keep `--time` and `--highlight` fixed to compare materials in the same pose.
 
@@ -58,7 +58,7 @@ The first snapshot reproduces the README image. Keep `--time` and `--highlight` 
 p=.build/release/PolychoraPreview
 $p --snapshot out.png --kind 120 --stereo 1 --theme Ink --surfaces cells --cell-material resin \
     --inset 0.92 --detail 2 --time 54 --highlight 67 --size 960x624
-$p --snapshot fly.png --surfaces cells --cell-material resin --timeline 937 --overlay compact
+$p --snapshot fly.png --surfaces cells --cell-material resin --timeline 937 --overlay
 $p --bench --cell-material resin --kind 600 --size 3456x2234 --frames 120
 ```
 

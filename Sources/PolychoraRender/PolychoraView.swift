@@ -35,7 +35,6 @@ public final class PolychoraView: NSView, MTKViewDelegate {
             renderer.detail = newValue.detail
             if !isPreview { configureOutput(samples: newValue.msaa, hdr: newValue.hdr) }
             overlay.theme = renderer.theme
-            overlay.layout = newValue.overlayLayout
             overlay.showInfo = newValue.showInfo && !isPreview
             overlay.showClock = newValue.showClock && !isPreview
             overlay.showFPS = newValue.showFPS && !isPreview
@@ -70,7 +69,7 @@ public final class PolychoraView: NSView, MTKViewDelegate {
             v.autoresizingMask = [.width, .height]
             addSubview(v)
         }
-        overlay.polytope = { [unowned self] in self.renderer.polytope($0) }
+        overlay.renderer = renderer
         self.settings = settings
         renderer.preload([slideshow.frame().kind])
     }

@@ -15,15 +15,6 @@ public struct PolychoraSettings: Sendable {
         }
     }
 
-    public enum OverlayLayout: Int, CaseIterable, Sendable {
-        /// Deprecated. Single info card bottom left, clock bottom right.
-        case compact
-        /// Title, projection, geometry table and clock in the four corners.
-        case quadrants
-
-        public var label: String { self == .compact ? "Compact" : "Quadrants" }
-    }
-
     /// The options sheet's fly-through presets, written into `polytopeModes` while the polytope tree is hidden.
     public enum FlyThrough: Int, CaseIterable, Sendable {
         case off, large, all
@@ -107,8 +98,6 @@ public struct PolychoraSettings: Sendable {
     static let defaultModes: [String: PolytopeMode] = [
         Taxonomy.root.id: .view, Taxonomy.id(of: .cell120): .flyThrough, Taxonomy.id(of: .cell600): .flyThrough,
     ]
-    /// Not loaded from defaults: compact is deprecated and only reachable from the preview app.
-    public var overlayLayout: OverlayLayout = .quadrants
     /// Not loaded from defaults: the options sheet doesn't offer it (Hopf rings remain in the preview app).
     public var coloring: Coloring = .signature
 
@@ -249,7 +238,7 @@ public struct PolychoraSettings: Sendable {
 
     private enum Key {
         static let polytope = "polytope", projection = "projection", speed = "speed", theme = "theme"
-        static let showInfo = "showInfo", showClock = "showClock", showFPS = "showFPS", layout = "overlayLayout"
+        static let showInfo = "showInfo", showClock = "showClock", showFPS = "showFPS"
         static let animation = "animationSpeed", motion = "motionSpeed", coloring = "coloring"
         static let surfaces = "surfaces", pan = "panSpeed", targetFPS = "targetFPS"
         static let modes = "polytopeModes", hues = "hues", disco = "disco", frameColored = "frameColored"
@@ -317,7 +306,6 @@ public struct PolychoraSettings: Sendable {
         d.set(panSpeed, forKey: Key.pan)
         d.set(ringSpeed, forKey: Key.ringSpeed)
         d.set(coloring.rawValue, forKey: Key.coloring)
-        d.set(overlayLayout.rawValue, forKey: Key.layout)
         d.set(surfaces.rawValue, forKey: Key.surfaces)
         d.set(targetFPS, forKey: Key.targetFPS)
         d.set(polytopeModes.mapValues(\.rawValue), forKey: Key.modes)

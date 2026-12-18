@@ -15,35 +15,44 @@ extension Polytope {
         }
         let cellCentres = cells.map { c in simd_normalize(c.reduce(Vec4.zero) { $0 + vertices[$1] }) }
         let (faces, faceCells) = Self.faces(vertices, cells: cells)
+        // Only these regular convex generators infer boundaries from vertex sets.
+        // Orient each polygon by its two tangents, outward in-cell direction and cell normal.
+        var boundaries = Array(repeating: Cell(type: kind.info.cellType, faces: []), count: cells.count)
+        for (f, pair) in faceCells.enumerated() {
+            let face = faces[f], a = vertices[face[0]]
+            for c in [pair.x, pair.y] {
+                let basis = Mat4(columns: (vertices[face[1]] - a, vertices[face[2]] - a, a, cellCentres[c]))
+                boundaries[c].faces.append(OrientedFace(f, reversed: simd_determinant(basis) < 0))
+            }
+        }
+        let geometry = try! PolytopeGeometry(vertices: vertices, edges: edges, faces: faces, cells: boundaries)
         let (rotation, period) = kind.naturalRotation
         let step = rotation.matrix(period)
-        return Polytope(kind: kind, vertices: vertices, edges: edges, faces: faces, faceCells: faceCells,
-                        cells: cells, cellCentres: cellCentres,
-                        vertexRing: Self.orbits(vertices, step: step),
-                        cellRing: Self.faceRings(orbits: Self.orbits(cellCentres, step: step),
-                                                 cellCount: cells.count, faceCells: faceCells))
+        let orbit = Self.orbits(cellCentres, step: step)
+        let rings = Self.faceRings(orbits: orbit, geometry: geometry)
+        let selections: [CellSelection]
+        if let rings {
+            selections = (0...rings.max()!).map { r in
+                try! geometry.selection(.ring, cells: rings.indices.filter { rings[$0] == r })
+            }
+        } else {
+            selections = cells.indices.map { try! geometry.selection(.single, cells: [$0]) }
+        }
+        return Polytope(kind: kind, geometry: geometry, cellCentres: cellCentres,
+                        vertexRing: Self.orbits(vertices, step: step), cellOrbit: orbit,
+                        selections: selections, cellRing: rings ?? orbit)
     }
 
     /// Cell rotation orbits need not be face-connected: in the 16- and 600-cell no two cells of an orbit
     /// share a face. Merges whole orbits into the smallest unions that each form one cycle in the face
     /// adjacency graph (16-cell: 2 orbits → 8-cell rings, 600-cell: 3 → 30-cell tetrahelices). Orbits
-    /// with no such partition (the 5-cell, whose 5 cells all touch) are returned unchanged.
-    static func faceRings(orbits ring: [Int], cellCount: Int, faceCells: [SIMD2<Int>]) -> [Int] {
-        var neighbours = [Set<Int>](repeating: [], count: cellCount)
-        for fc in faceCells { neighbours[fc.x].insert(fc.y); neighbours[fc.y].insert(fc.x) }
+    /// with no such partition (the 5-cell, whose 5 cells all touch) yield nil.
+    static func faceRings(orbits ring: [Int], geometry: PolytopeGeometry) -> [Int]? {
+        let neighbours = geometry.neighbours
         let orbitCount = (ring.max() ?? -1) + 1
-        let orbits = (0..<orbitCount).map { r in Set((0..<cellCount).filter { ring[$0] == r }) }
+        let orbits = (0..<orbitCount).map { r in Set(ring.indices.filter { ring[$0] == r }) }
         let adjacent = orbits.indices.map { a in
             Set(orbits.indices.filter { b in b != a && orbits[a].contains { !neighbours[$0].isDisjoint(with: orbits[b]) } })
-        }
-
-        func isSingleCycle(_ cells: Set<Int>) -> Bool {
-            guard cells.count >= 3, cells.allSatisfy({ neighbours[$0].intersection(cells).count == 2 }) else { return false }
-            var seen: Set<Int> = [cells.first!], stack = [cells.first!]
-            while let c = stack.popLast() {
-                for d in neighbours[c].intersection(cells) where seen.insert(d).inserted { stack.append(d) }
-            }
-            return seen.count == cells.count
         }
 
         // Backtracking partition of the orbits into groups of k adjacent orbits, each a single cycle.
@@ -53,7 +62,8 @@ extension Polytope {
                 guard let first = orbits.indices.first(where: { !used.contains($0) }) else { return true }
                 func extend(_ group: [Int]) -> Bool {
                     if group.count == k {
-                        guard isSingleCycle(group.reduce(into: Set<Int>()) { $0.formUnion(orbits[$1]) }) else { return false }
+                        let members = group.reduce(into: Set<Int>()) { $0.formUnion(orbits[$1]) }
+                        guard geometry.cycle(members) != nil else { return false }
                         used.formUnion(group); groups.append(group)
                         if complete() { return true }
                         used.subtract(group); groups.removeLast()
@@ -68,7 +78,7 @@ extension Polytope {
             return complete() ? groups : nil
         }
 
-        guard let groups = (1...4).lazy.compactMap(partition).first else { return ring }
+        guard let groups = (1...4).lazy.compactMap(partition).first else { return nil }
         var out = ring
         for (g, members) in groups.enumerated() {
             for orbit in members { for c in orbits[orbit] { out[c] = g } }
@@ -234,16 +244,16 @@ extension Polytope {
     /// Orbit index of each point under repeated application of `step`.
     static func orbits(_ points: [Vec4], step: Mat4) -> [Int] {
         func key(_ p: Vec4) -> [Int] { (0..<4).map { Int((p[$0] * 1e5).rounded()) } }
-        var index: [[Int]: Int] = [:]
-        for (i, p) in points.enumerated() { index[key(p)] = i }
+        let index = Dictionary(uniqueKeysWithValues: points.indices.map { (key(points[$0]), $0) })
+        let permutation = points.map { index[key(step * $0)]! }
+        precondition(Set(permutation).count == points.count, "Rotation must permute the regular elements")
         var ring = Array(repeating: -1, count: points.count)
         var next = 0
         for start in points.indices where ring[start] < 0 {
             var i = start
             while ring[i] < 0 {
                 ring[i] = next
-                guard let j = index[key(step * points[i])] else { break }
-                i = j
+                i = permutation[i]
             }
             next += 1
         }

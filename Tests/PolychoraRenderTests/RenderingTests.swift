@@ -53,8 +53,30 @@ struct RenderingTests {
         }
     }
 
+    @Test func overlappingLayersBeyondOneMaskWord() throws {
+        let r = try renderer()
+        r.surfaces = .cells
+        var settings = PolychoraSettings()
+        settings.polytope = .cell120
+        let show = Slideshow(settings: settings, randomStart: false)
+        show.seek(timeline: 10, rotation: 5)
+        let ring = r.polytope(.cell120).selections[0].cells
+        func render(_ index: Int) throws -> Data {
+            var frame = show.frame()
+            frame.highlight = Double(index)
+            frame.focus = 1
+            let image = try #require(r.snapshot(frame, width: 256, height: 160))
+            return try #require(image.dataProvider?.data) as Data
+        }
+        let reference = try render(0)
+        try r.setLayers((0..<32).map { [$0] } + [ring], for: .cell120)
+        let single = try render(0), repeated = try render(32)
+        #expect(single != reference)
+        #expect(repeated == reference)
+    }
+
     @Test func discoMatchesSignatureForOneCell() throws {
-        // The first 5-cell ring contains only cell 0. Zero the drift for an exact colour match.
+        // The first 5-cell selection contains only cell 0. Zero the drift for an exact colour match.
         let r = try renderer()
         r.surfaces = .cells
         r.hues[.cell5] = 200

@@ -117,6 +117,17 @@ public final class Renderer {
     private let straightTube: Mesh
     private let sphere: Mesh
     private var models: [PolytopeKind: Model] = [:]
+    private var layers: [PolytopeKind: [CellSelection]] = [:]
+    private var layerRevision = 0
+
+    /// Override the default presentation with an ordered sequence of possibly overlapping layers.
+    func setLayers(_ ids: [[Int]], for kind: PolytopeKind) throws {
+        guard !ids.isEmpty else { throw GeometryError.invalidSelection }
+        let geometry = polytope(kind).geometry
+        layers[kind] = try ids.map { try geometry.selection(.layer, cells: $0) }
+        layerRevision += 1
+        models[kind] = nil
+    }
 
     private struct Pipelines {
         let background, fade, edge, vertex, face, cellBack, cell, composite: MTLRenderPipelineState
@@ -129,7 +140,7 @@ public final class Renderer {
     /// Up to four exits of the current cell per ray (a curved projection can intersect it repeatedly).
     static let backsFormat = MTLPixelFormat.rgba32Float
     /// Nearest exit normal (xyz) and owner of the exit list (w). No clear between cells.
-    static let backSurfaceFormat = MTLPixelFormat.rgba16Float
+    static let backSurfaceFormat = MTLPixelFormat.rgba16Uint
     /// Π of the coloured transmittance of clear resin cells, which filter what lies behind them.
     static let transmitFormat = MTLPixelFormat.rgba16Float
 
@@ -169,9 +180,10 @@ public final class Renderer {
         let grid: Mesh
         /// Edge tubes outside pure perspective, where edges project to arcs.
         let tube: Mesh
-        /// Every cell's faces at full size; info.xy = highlight group and cell index.
+        /// Every cell's faces at full size; info.y = cell index.
         let cellTris: MTLBuffer
-        /// One contiguous instance range per cell, grouped by highlight ring.
+        let membership: MTLBuffer
+        /// Selections reuse the same contiguous instance range for each cell.
         let groupRanges: [[Range<Int>]]
         var highlightGroups: Int { groupRanges.count }
         let cellGrid: Mesh
@@ -327,29 +339,24 @@ public final class Renderer {
         let rings = Float(max(p.ringCount, 1)), cellRings = Float(max(p.cellRingCount, 1))
         let singleRing = p.ringCount <= 1
 
-        // Highlight groups: cell rings, or single cells where the polytope has no rings (5-cell).
-        let byRing = p.cellRingCount > 1
-        let groupCount = byRing ? p.cellRingCount : p.cells.count
-        let groupCells = (0..<groupCount).map { g in p.cells.indices.filter { (byRing ? p.cellRing[$0] : $0) == g } }
-        // Which groups' cells each vertex and edge belongs to (bit g), for dimming the rest of the frame.
-        var vertexMask = [UInt32](repeating: 0, count: p.vertices.count)
-        var edgeMask = [UInt32](repeating: 0, count: p.edges.count)
-        for (g, cells) in groupCells.enumerated() where g < 32 {
-            let members = cells.reduce(into: Set<Int>()) { $0.formUnion(p.cells[$1]) }
-            for v in members { vertexMask[v] |= 1 << g }
-            let cellSets = cells.map { Set(p.cells[$0]) }
-            for (i, e) in p.edges.enumerated() where cellSets.contains(where: { $0.contains(e.x) && $0.contains(e.y) }) {
-                edgeMask[i] |= 1 << g
-            }
+        let groups = layers[kind] ?? p.selections
+        // One variable-width bitset per edge and joint. Instance info.y indexes its first word.
+        let words = (groups.count + 31) / 32
+        let edgeCount = p.edges.count
+        var membership = [UInt32](repeating: 0, count: (edgeCount + p.vertices.count) * words)
+        for (g, group) in groups.enumerated() {
+            let bit = UInt32(1) << (g % 32)
+            for e in group.edges { membership[e * words + g / 32] |= bit }
+            for v in group.vertices { membership[(edgeCount + v) * words + g / 32] |= bit }
         }
         let edges = p.edges.enumerated().map { i, e -> Instance in
             let r = p.vertexRing[e.x]
             let onRing = !singleRing && r == p.vertexRing[e.y]
             return Instance(a: f4(p.vertices[e.x]), b: f4(p.vertices[e.y]),
-                            info: [onRing ? Float(r) / rings : -1, Float(bitPattern: edgeMask[i]), 0, 0])
+                            info: [onRing ? Float(r) / rings : -1, Float(i * words), 0, 0])
         }
         let verts = p.vertices.enumerated().map { i, v in
-            Instance(a: f4(v), info: [-1, Float(bitPattern: vertexMask[i]), 0, 0])
+            Instance(a: f4(v), info: [-1, Float((edgeCount + i) * words), 0, 0])
         }
         var tris: [Instance] = []
         for (fi, face) in p.faces.enumerated() {
@@ -364,27 +371,24 @@ public final class Renderer {
             }
         }
         let centroids = p.cells.map { c in c.reduce(Vec4.zero) { $0 + p.vertices[$1] } / Double(c.count) }
-        var cellFaces = [[Instance]](repeating: [], count: p.cells.count)
-        for (fi, face) in p.faces.enumerated() {
-            for cell in [p.faceCells[fi].x, p.faceCells[fi].y] {
-                let group = byRing ? p.cellRing[cell] : cell
+        precondition(p.cells.count <= Int(UInt16.max)) // 0xffff is the empty exit-list sentinel.
+        var cellTris: [Instance] = []
+        let ranges = p.geometry.cells.enumerated().map { cell, boundary in
+            let start = cellTris.count
+            for ref in boundary.faces {
+                let face = p.faces[ref.face]
                 for k in 1..<(face.count - 1) {
                     // Which sides of this fan triangle are sides of the face: bit 0 a–b, 1 b–c, 2 c–a.
                     let sides = (k == 1 ? 1 : 0) | 2 | (k == face.count - 2 ? 4 : 0)
-                    cellFaces[cell].append(Instance(a: f4(p.vertices[face[0]]), b: f4(p.vertices[face[k]]),
-                                                  c: f4(p.vertices[face[k + 1]]),
-                                                  info: [Float(group), Float(cell), Float(sides), 0]))
+                    cellTris.append(Instance(a: f4(p.vertices[face[0]]), b: f4(p.vertices[face[k]]),
+                                             c: f4(p.vertices[face[k + 1]]),
+                                             info: [0, Float(cell), Float(sides), 0]))
                 }
             }
+            return start..<cellTris.count
         }
-        var cellTris: [Instance] = []
-        let groupRanges = groupCells.map { cells in
-            cells.map { cell in
-                let start = cellTris.count
-                cellTris.append(contentsOf: cellFaces[cell])
-                return start..<cellTris.count
-            }
-        }
+        // Stable accumulation order even when the mathematical cycle traverses cells differently.
+        let groupRanges = groups.map { group in group.cells.sorted().map { ranges[$0] } }
         func buffer<T: BitwiseCopyable>(_ a: [T]) -> MTLBuffer {
             device.makeBuffer(bytes: a, length: MemoryLayout<T>.stride * a.count)!
         }
@@ -403,7 +407,7 @@ public final class Renderer {
                       faceCount: tris.count,
                       grid: grid(level: gridLevel(p.edgeLength)),
                       tube: Self.mesh(device, Meshes.tube(segments: tubeSegments(p.edgeLength), sides: 10)),
-                      cellTris: buffer(cellTris), groupRanges: groupRanges,
+                      cellTris: buffer(cellTris), membership: buffer(membership), groupRanges: groupRanges,
                       // Budget of the earlier 70% cells, measured at a steady 120 fps on the 600-cell.
                       cellGrid: grid(level: gridLevel(p.edgeLength * 0.7)),
                       cellCentroids: buffer(centroids.map { SIMD4<Float>($0) }),
@@ -418,6 +422,16 @@ public final class Renderer {
     }
 
     public func polytope(_ kind: PolytopeKind) -> Polytope { model(kind).polytope }
+
+    /// Follow the stronger frame highlight through the gap between volumes.
+    func cardSelection(_ frame: FrameState) -> CardSelection? {
+        guard surfaces == .cells, frame.focus > 0, frame.stage == .view else { return nil }
+        let m = model(frame.kind)
+        let sel = selection(frame, m)
+        let index = sel.edges.b > sel.edges.a ? sel.b : sel.a
+        let groups = layers[frame.kind] ?? m.polytope.selections
+        return CardSelection(index: index, count: groups.count, group: groups[index], revision: layerRevision)
+    }
 
     /// Build geometry ahead of time so the first frame of each polytope doesn't stall.
     public func preload(_ kinds: [PolytopeKind]) { kinds.forEach { _ = model($0) } }
@@ -528,6 +542,7 @@ public final class Renderer {
         opaque.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         opaque.setDepthStencilState(depthWrite)
         opaque.setRenderPipelineState(p.edge)
+        opaque.setVertexBuffer(m.membership, offset: 0, index: 3)
         let straight = frame.stereo == 0
         draw(opaque, straight ? straightTube : m.tube, m.edges, count: m.polytope.edges.count)
         opaque.setRenderPipelineState(p.vertex)
@@ -544,7 +559,7 @@ public final class Renderer {
         for (i, tex, clear) in [(1, t.accum, MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)),
                                 (2, t.reveal, MTLClearColor(red: 1, green: 1, blue: 1, alpha: 1)),
                                 (3, t.backs, MTLClearColor(red: 1e9, green: 1e9, blue: 1e9, alpha: 1e9)),    // kNoBack
-                                (4, t.backSurface, MTLClearColor(red: 0, green: 0, blue: 0, alpha: -1)),
+                                (4, t.backSurface, MTLClearColor(red: 0, green: 0, blue: 0, alpha: 65535)),
                                 (5, t.transmit, MTLClearColor(red: 1, green: 1, blue: 1, alpha: 1))] {
             let a = second.colorAttachments[i]!
             a.texture = tex

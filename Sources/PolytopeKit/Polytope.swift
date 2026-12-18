@@ -5,6 +5,7 @@ public enum PolytopeKind: Int, CaseIterable, Codable, Sendable {
 }
 
 public struct PolytopeInfo: Sendable {
+    public private(set) var profile: PolytopeProfile = .regular
     public let name: String
     public let altName: String
     public let schlafli: String
@@ -68,17 +69,18 @@ extension PolytopeKind {
 /// A regular 4-polytope inscribed in the unit 3-sphere.
 public struct Polytope: Sendable {
     public let kind: PolytopeKind
-    public let vertices: [Vec4]
-    public let edges: [SIMD2<Int>]
-    /// Vertex indices of each face, in cyclic order.
-    public let faces: [[Int]]
-    /// The two cells sharing each face.
-    public let faceCells: [SIMD2<Int>]
-    public let cells: [[Int]]
+    public let geometry: PolytopeGeometry
+    public var vertices: [Vec4] { geometry.vertices }
+    public var edges: [SIMD2<Int>] { geometry.edges }
+    public var faces: [[Int]] { geometry.faces }
+    public var faceCells: [SIMD2<Int>] { geometry.faceCells }
+    public var cells: [[Int]] { geometry.cellVertices }
     /// Unit direction of each cell's centre.
     public let cellCentres: [Vec4]
     /// Orbit index of each vertex under the natural rotation's period step.
     public let vertexRing: [Int]
+    public let cellOrbit: [Int]
+    public let selections: [CellSelection]
     /// Ring index of each cell: a union of cell orbits forming one face-connected cycle (see `faceRings`);
     /// the 5-cell keeps its single orbit.
     public let cellRing: [Int]

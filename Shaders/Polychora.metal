@@ -30,17 +30,16 @@ struct Uniforms {
     float4 cellColor;   // rgb, opacity (only the highlighted Hopf ring is drawn)
     float4 cells;       // x: cell scale (1: exact), w: optical density multiplier
     float4 disco;       // on (0/1), hue drift (degrees), signature hue (degrees), cell material (0 acrylic, 1 resin)
-    float4 selection;   // ring A, ring B, volume weight of A, of B (the highlighted rings)
+    float4 selection;   // selection A, selection B, volume weight of A, of B
     float4 selectionEdges;  // edge weight of A, of B, dimming of the unselected frame (0…1), its kept contrast
     float4 resin;       // scatter, filter strength, edge light, edge dark (per theme)
 };
 
-// Weight of the highlighted rings among those in `mask` (bit g: ring g).
-static float selectedWeight(float maskBits, constant Uniforms& u) {
-    uint mask = as_type<uint>(maskBits);
+static float selectedWeight(const device uint* mask, constant Uniforms& u) {
+    uint a = uint(u.selection.x), b = uint(u.selection.y);
     float w = 0.0;
-    if ((mask >> uint(u.selection.x)) & 1u) w += u.selectionEdges.x;
-    if ((mask >> uint(u.selection.y)) & 1u) w += u.selectionEdges.y;
+    if (mask[a / 32] & (1u << (a % 32))) w += u.selectionEdges.x;
+    if (mask[b / 32] & (1u << (b % 32))) w += u.selectionEdges.y;
     return saturate(w);
 }
 
@@ -226,7 +225,8 @@ fragment float4 fade_fs(BgOut in [[stage_in]], constant Uniforms& u [[buffer(0)]
 vertex VOut edge_vs(uint vid [[vertex_id]], uint iid [[instance_id]],
                     const device float2* tmpl [[buffer(0)]],
                     const device Instance* inst [[buffer(1)]],
-                    constant Uniforms& u [[buffer(2)]]) {
+                    constant Uniforms& u [[buffer(2)]],
+                    const device uint* membership [[buffer(3)]]) {
     float2 tv = tmpl[vid];
     Instance e = inst[iid];
     float4 a = u.rot4 * e.a;
@@ -251,7 +251,7 @@ vertex VOut edge_vs(uint vid [[vertex_id]], uint iid [[instance_id]],
     o.world = world;
     o.normal = n;
     o.color = ringColor(e.info.x, u.style.x, u.edgeColor.xyz, u);
-    o.selected = selectedWeight(e.info.y, u);
+    o.selected = selectedWeight(membership + uint(e.info.y), u);
     o.valid = c.valid * c0.valid * c1.valid;
     o.lambda = c.lambda;
     o.obj = mix(e.a, e.b, tv.x);
@@ -263,7 +263,8 @@ vertex VOut edge_vs(uint vid [[vertex_id]], uint iid [[instance_id]],
 vertex VOut vertex_vs(uint vid [[vertex_id]], uint iid [[instance_id]],
                       const device float3* tmpl [[buffer(0)]],
                       const device Instance* inst [[buffer(1)]],
-                      constant Uniforms& u [[buffer(2)]]) {
+                      constant Uniforms& u [[buffer(2)]],
+                      const device uint* membership [[buffer(3)]]) {
     float3 n = tmpl[vid];
     Instance v = inst[iid];
     Projected c = project4(u.rot4 * v.a, u);
@@ -275,7 +276,7 @@ vertex VOut vertex_vs(uint vid [[vertex_id]], uint iid [[instance_id]],
     o.world = world;
     o.normal = n;
     o.color = ringColor(v.info.x, u.style.x, u.vertexColor.xyz, u);
-    o.selected = selectedWeight(v.info.y, u);
+    o.selected = selectedWeight(membership + uint(v.info.y), u);
     o.valid = c.valid;
     o.lambda = c.lambda;
     o.obj = v.a;
@@ -493,9 +494,8 @@ vertex CellOut cell_vs(uint vid [[vertex_id]], uint iid [[instance_id]],
     Projected qv = project4(p + h * (c - a), u);
     Projected pc = project4(u.rot4 * c0, u);
 
-    // Highlight weights of the two rings in play (see `Renderer.selection`).
-    float g = f.info.x;
-    float active = (abs(g - u.selection.x) < 0.5 ? u.selection.z : 0.0) + (abs(g - u.selection.y) < 0.5 ? u.selection.w : 0.0);
+    // Renderer submits only the active selection. Volume fades never overlap.
+    float active = max(u.selection.z, u.selection.w);
 
     CellOut o;
     o.position = u.viewProj * float4(q.p, 1.0);
@@ -553,7 +553,7 @@ static float studio(float3 R) {
 
 struct CellBacks {
     float4 d [[color(3)]];
-    half4 surface [[color(4)]];
+    ushort4 surface [[color(4)]]; // half normal bits + exact owner ID (half aliases IDs above 2048)
 };
 
 static float cellFacing(CellOut in, constant Uniforms& u, thread float3& n, thread float3& V) {
@@ -564,14 +564,14 @@ static float cellFacing(CellOut in, constant Uniforms& u, thread float3& n, thre
 }
 
 fragment CellBacks cell_back_fs(CellOut in [[stage_in]], constant Uniforms& u [[buffer(0)]],
-                                float4 backs [[color(3)]], half4 surface [[color(4)]]) {
+                                float4 backs [[color(3)]], ushort4 surface [[color(4)]]) {
     if (in.valid < 0.999 || in.lambda > u.pole.z || in.presence * in.opacity < 1e-3) discard_fragment();
     float3 n, V;
     if (cellFacing(in, u, n, V) > 0.0) discard_fragment();
     float x = length(u.cameraPos.xyz - in.world);
-    half id = half(in.cellID);
+    ushort id = ushort(in.cellID);
     if (surface.w != id) backs = kNoBack;
-    if (x < backs.x) surface = half4(half3(n), id);
+    if (x < backs.x) surface = ushort4(as_type<ushort3>(half3(n)), id);
     for (int i = 0; i < 4; i++) {
         float d = backs[i];
         backs[i] = min(x, d);
@@ -584,7 +584,7 @@ fragment CellBacks cell_back_fs(CellOut in [[stage_in]], constant Uniforms& u [[
 }
 
 fragment OITOut cell_fs(CellOut in [[stage_in]], constant Uniforms& u [[buffer(0)]],
-                        float4 backs [[color(3)]], half4 surface [[color(4)]]) {
+                        float4 backs [[color(3)]], ushort4 surface [[color(4)]]) {
     if (in.valid < 0.999 || in.lambda > u.pole.z || in.presence * in.opacity < 1e-3) discard_fragment();
     float3 n, V;
     float facing = cellFacing(in, u, n, V);
@@ -594,7 +594,7 @@ fragment OITOut cell_fs(CellOut in [[stage_in]], constant Uniforms& u [[buffer(0
     // Thickness as a fraction of the cell's diameter: the nearest exit of this cell beyond the entry.
     float dist = length(u.cameraPos.xyz - in.world);
     float diameter = max(2.0 * in.radius, 1e-6);
-    half id = half(in.cellID);
+    ushort id = ushort(in.cellID);
     float exit = kNoBack;
     for (int i = 3; i >= 0; i--) {
         if (surface.w == id && backs[i] > dist + 1e-4 * diameter) exit = backs[i];
@@ -646,7 +646,7 @@ fragment OITOut cell_fs(CellOut in [[stage_in]], constant Uniforms& u [[buffer(0
         // This preserves sharp frame lines through the material; no screen-space refraction.
         // Never borrow the nearest normal for a different interval or a clipped exit.
         bool matched = exit < kNoBack && exit == backs.x;
-        float3 back = matched ? normalize(float3(surface.xyz)) : -n;
+        float3 back = matched ? normalize(float3(as_type<half3>(surface.xyz))) : -n;
         float3 T = refract(-V, n, 1.0 / kResinIOR);
         float3 bounce = reflect(T, back);
         float critical = sqrt(1.0 - 1.0 / (kResinIOR * kResinIOR));

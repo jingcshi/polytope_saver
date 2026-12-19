@@ -128,7 +128,7 @@ Apply these cumulative levels to each new or revisited polytope. Each presentati
 ## Done
 
 - [x] (v1.2) Void: undithered black, cool steel and reduced resin gloss.
-- [x] (v1.2) Default Cells to Clear resin in the saver and preview, preserving saved Acrylic selections.
+- [x] (v1.2) Crystal and Gel: default to Crystal in the saver and preview, preserving stored material choices. Gel combines coloured transmission, front and back lighting, a soft rim and nested highlights across both projections. Tune `kGel…` in `Shaders/Polychora.metal` and `Theme.Gel` in `Theme.swift`.
 - [x] (v1.2) Rectified and truncated tesseracts: midpoint and equal-edge cuts, staged cell families and a tetrahedron with its four neighbours.
 - [x] (v1.2) Rectified 24-cell: alternate cuboctahedra and cubes, then show the six square interfaces around one cube.
 - [x] (v1.2) Grand antiprism: remove two orthogonal great decagons of the 600-cell. Present both rings singly and linked, then their 200 wall tetrahedra and the 100 between them in groups.
@@ -140,7 +140,7 @@ Apply these cumulative levels to each new or revisited polytope. Each presentati
 - [x] [Polychora v1.1.0](https://github.com/jingcshi/polytope_saver/releases/tag/v1.1.0) (build 4): updated installation guide and Apple Silicon zip. All 37 tests passed; verified the extracted host and extension signatures, versions, architectures and Metal resources.
 - [x] (v1.1) Display P3 for SDR, EDR, swatches and PNGs. Signature and Disco palettes share hue-preserving OKLCH gamut mapping and a selective green/cyan boost (`Theme.greenCyanBoost`). Verified P3 output beyond sRGB, overlay profiles, EDR switching and colour-managed comparisons of all four frame-only themes.
 - [x] Replied privately about [issue #1](https://github.com/jingcshi/polytope_saver/issues/1) (motion vs. rotation speed; new colour options).
-- [x] Clear resin: separate perspective crystal and stereographic hard-candy responses, interpolated through the morph. Exit facets return coloured light without a diffuse fill. Tune the paired `kResin…` constants in `Shaders/Polychora.metal` and theme overrides in `Theme.swift`. Acrylic remains the softer alternative.
+- [x] Crystal: separate perspective crystal and stereographic hard-candy responses, interpolated through the morph. Exit facets return coloured light without a diffuse fill. Tune the paired `kCrystal…` constants in `Shaders/Polychora.metal` and theme overrides in `Theme.swift`.
 - [x] Inset comparison: retain optional 0.92 scale about each 4D centroid for clearer separation. General → Inset cells replaces the experiment, migrates its setting and defaults to exact geometry.
 - [x] Perspective cell flashes: use zero thickness for a missing exit at a flat projection and fade resin outlines through the front/back swap. Interleave back/front draws per cell so overlapping cells cannot evict each other's exits.
 - [x] Offscreen Metal regressions: 8- and 16-cell crossings with both materials, internal resin colour without diffuse fill, and straight vs curved tube detail.
@@ -152,7 +152,7 @@ Apply these cumulative levels to each new or revisited polytope. Each presentati
 - [x] Polytope taxonomy (`Taxonomy.swift`): inherited visibility and fly-through modes, hue ranges by family.
 - [x] Per-polytope OKLCH hues, Disco palette (golden angle, drifting 6°/s while rotating), optional frame colours, per-theme intensity and optical density.
 - [x] Rendering review (`references/polytope_saver_rendering_review_for_opus.md`): face-connected rings (16-cell 2×8, 600-cell 20×30), staged hand-over, per-theme context dimming released during fly-through, enclosing-cell attenuation and adaptive curved tubes.
-- [x] Cast-steel frame and weighted blended transparency. Faces morph from glass to bubbles; acrylic cells soften into jelly. One ring at a time (one cell for the 5-cell).
+- [x] Cast-steel frame and weighted blended transparency. Faces morph from glass to bubbles. One ring at a time (one cell for the 5-cell).
 - [x] Round glow: measure thickness against the cell's own back faces, ignoring frame depth. Use a sphere estimate only for missing exits near stereographic projection.
 - [x] v1.0.0 release: Apple Silicon, ad-hoc signed. `make release` → `build/Polychora-1.0.0.zip`; guide in `INSTALL.md`.
 - [x] Dissolve transition (4D noise on unrotated coordinates; faces leave first; per-theme highlight front). The plain fade is kept as deprecated.

@@ -202,7 +202,7 @@ public final class ConfigureSheet: NSObject {
         Self.popup(theme, Theme.all, \.name)
         Self.popup(surfaces, PolychoraSettings.Surfaces.allCases, \.label)
         Self.popup(cellMaterial, PolychoraSettings.CellMaterial.allCases, \.label)
-        cellMaterial.toolTip = "Acrylic has a soft body. Clear resin changes from faceted crystal to glossy hard candy."
+        cellMaterial.toolTip = "Crystal has clear facets and sharp reflections. Gel has softly lit interiors and rounded highlights."
         inset.toolTip = "Shrink each cell around its centre to separate neighbours. Off preserves exact geometry."
         surfaces.target = self
         surfaces.action = #selector(surfacesChanged)

@@ -12,7 +12,7 @@ import PolytopeKit
 //                    [--surfaces faces|cells|none] [--frame signature] [--disco] [--overlay]
 //   PolychoraPreview --bench [--frames 240] [--samples 4]
 //   Both: [--kind 120] [--size WxH] [--theme Ink] [--detail 0|1|2] [--intensity x] [--opacity x]
-//         [--cell-material acrylic|resin] [--exp insetCells] [--inset K (enables insetCells)]
+//         [--cell-material gel|crystal] [--exp insetCells] [--inset K (enables insetCells)]
 
 let shaderURL = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -66,9 +66,9 @@ func makeRenderer(samples: Int = 4) throws -> Renderer {
     let material: PolychoraSettings.CellMaterial
     switch argument("--cell-material") {
     case nil: material = .defaultStyle
-    case "acrylic": material = .acrylic
-    case "resin": material = .resin
-    default: usageError("--cell-material expects acrylic|resin")
+    case "gel", "acrylic": material = .gel
+    case "crystal", "resin": material = .crystal
+    default: usageError("--cell-material expects gel|crystal")
     }
     guard let d = Int(argument("--detail") ?? "1"), let detail = PolychoraSettings.Detail(rawValue: d) else {
         usageError("--detail expects 0|1|2")
@@ -292,7 +292,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let all = PolychoraSettings.Surfaces.allCases
                 s.surfaces = all[((all.firstIndex(of: s.surfaces) ?? 0) + 1) % all.count]
             }
-        case "a": update { $0.cellMaterial = $0.cellMaterial == .acrylic ? .resin : .acrylic }
+        case "a": update { $0.cellMaterial = $0.cellMaterial == .gel ? .crystal : .gel }
         case "x": update { $0.insetCells.toggle() }
         case "m": update { $0.frameColored.toggle() }
         case "d": update { $0.disco.toggle() }
@@ -311,7 +311,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         print("""
         keys: ←/→ prev/next · 1-9 pick polytope · b grand antiprism · 0 cycle all · p projection mode · t theme
               i info · v fly-through · c clock · g frame rate · s surfaces
-              a acrylic/resin · x inset cells · m frame colours · d disco · +/- speed
+              a Gel/Crystal · x inset cells · m frame colours · d disco · +/- speed
               space pause · r reload shaders · f fullscreen · h help
         shader: \(shaderURL.path) (auto-reloads on save)
         """)

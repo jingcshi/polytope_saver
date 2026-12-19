@@ -59,7 +59,7 @@ preview:
 	swift run $(SWIFT_FLAGS) -c release PolychoraPreview
 
 # Same pose and ring for the README, legacy saver and System Settings.
-THUMBNAIL_SCENE := --kind 120 --stereo 1 --theme Ink --surfaces cells --cell-material resin \
+THUMBNAIL_SCENE := --kind 120 --stereo 1 --theme Ink --surfaces cells --cell-material crystal \
                    --inset 0.92 --detail 2 --time 54 --highlight 67
 
 # Render once per aspect ratio, then downsample to keep thin edges smooth at small sizes.

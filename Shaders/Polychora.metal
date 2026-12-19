@@ -25,14 +25,14 @@ struct Uniforms {
     float4 highlight;   // rgb: the theme's "highlight" (dissolve glow), w: EDR highlight gain
     float4 hdr;         // x: highlight ceiling = min(theme peak, display headroom), y: EDR active 0…1
     float4 metal;       // specular exponent, reflection, softbox, diffuse
-    float4 metalTint;   // x: how far reflections take the base colour (0 steel, 1 brass), y: resin gloss
+    float4 metalTint;   // x: how far reflections take the base colour (0 steel, 1 brass), y: crystal gloss
     float4 glass;       // glass alpha, bubble alpha, seam brightness, optical density multiplier
     float4 cellColor;   // rgb, opacity (only the highlighted Hopf ring is drawn)
-    float4 cells;       // x: cell scale (1: exact), w: optical density multiplier
-    float4 disco;       // on (0/1), hue drift (degrees), signature hue (degrees), cell material (0 acrylic, 1 resin)
+    float4 cells;       // scale (1: exact), Gel scatter, Gel filter, optical density multiplier
+    float4 disco;       // on (0/1), hue drift (degrees), signature hue (degrees), cell material (0 Gel, 1 Crystal)
     float4 selection;   // selection A, selection B, volume weight of A, of B
     float4 selectionEdges;  // edge weight of A, of B, dimming of the unselected frame (0…1), its kept contrast
-    float4 resin;       // scatter, filter strength, edge light, edge dark (per theme)
+    float4 crystal;     // scatter, filter strength, edge light, edge dark (per theme)
 };
 
 static float selectedWeight(const device uint* mask, constant Uniforms& u) {
@@ -452,7 +452,7 @@ fragment OITOut face_fs(FaceOut in [[stage_in]], constant Uniforms& u [[buffer(0
     return o;
 }
 
-// MARK: Cells (acrylic in perspective, jelly in stereographic)
+// MARK: Cells (Gel and Crystal)
 
 
 struct CellOut {
@@ -531,18 +531,30 @@ vertex CellOut cell_vs(uint vid [[vertex_id]], uint iid [[instance_id]],
 // Each cell draws its backs then its fronts, reusing the same tile storage. A front reads
 // the nearest exit beyond it; the owner tag rejects pixels untouched by this cell's backs.
 constant float kNoBack = 1e9;
-// Resin tuning: each pair is (perspective crystal, stereographic hard candy).
-// Theme.Resin sets the colour and lighting budget for dark vs light surroundings.
-constant float2 kResinAbsorption = float2(1.65, 2.65); // saturation with optical thickness
-constant float2 kResinFacet = float2(0.43, 0.06);    // contrast between neighbouring exit facets
-constant float2 kResinFill = float2(0.11, 0.24);     // fraction of the theme's diffuse scatter
-constant float2 kResinReturn = float2(0.3, 0.18);   // coloured light from the far surface
-constant float2 kResinRim = float2(0.07, 0.32);      // grazing light through the curved wall
-constant float2 kResinGloss = float2(0.2, 0.6);    // peak white highlight
-constant float2 kResinEdge = float2(1.0, 0.55);      // polygon edge accents
-constant float kResinIOR = 1.49;
-constant float kResinEdgeWidth = 1.2;       // face-edge line half-width, pixels at 700 px viewport height
-constant float kResinEdgeTint = 0.25;       // edge light: 0 the cell colour, 1 white
+
+// Gel tuning. Keep one material through the morph; pairs are (perspective, stereographic).
+constant float kGelAbsorption = 1.9;  // dye saturation with thickness
+constant float kGelScatter = 0.29;    // maximum diffuse coverage, before theme scaling
+constant float kGelWrap = 0.65;       // how far the key light reaches into shadow
+constant float kGelBacklight = 0.38;  // light entering through the far wall
+constant float kGelThin = 1.45;       // extra coloured light through short paths
+constant float2 kGelRim = float2(0.18, 0.26);
+constant float2 kGelGloss = float2(0.85, 1.10);
+constant float kGelSoftPower = 22.0;  // larger exponents narrow the reflection
+constant float kGelGlintPower = 115.0;
+
+// Crystal tuning: each pair is (perspective crystal, stereographic hard candy).
+// Theme.Crystal sets the colour and lighting budget for dark vs light surroundings.
+constant float2 kCrystalAbsorption = float2(1.65, 2.65); // saturation with optical thickness
+constant float2 kCrystalFacet = float2(0.43, 0.06);    // contrast between neighbouring exit facets
+constant float2 kCrystalFill = float2(0.11, 0.24);     // fraction of the theme's diffuse scatter
+constant float2 kCrystalReturn = float2(0.3, 0.18);   // coloured light from the far surface
+constant float2 kCrystalRim = float2(0.07, 0.32);      // grazing light through the curved wall
+constant float2 kCrystalGloss = float2(0.2, 0.6);    // peak white highlight
+constant float2 kCrystalEdge = float2(1.0, 0.55);      // polygon edge accents
+constant float kCrystalIOR = 1.49;
+constant float kCrystalEdgeWidth = 1.2;       // face-edge line half-width, pixels at 700 px viewport height
+constant float kCrystalEdgeTint = 0.25;       // edge light: 0 the cell colour, 1 white
 
 static float finish(float2 pair, float t) { return mix(pair.x, pair.y, t); }
 
@@ -615,51 +627,31 @@ fragment OITOut cell_fs(CellOut in [[stage_in]], constant Uniforms& u [[buffer(0
     }
     // Real cells are thinner than their circumsphere (a cube face-on: 1/√3 of its diameter); the
     // material constants below were tuned on the sphere's chord, so restore its density.
-    tau = saturate(1.7 * tau);
+    tau = 1.7 * tau;
 
-    float3 L = normalize(u.lightDir.xyz);
-    float3 H = normalize(L + V);
     float3 env = environment(reflect(-V, n), u);
     float schlick = pow(saturate(1.0 - facing), 5.0);
     float t = smoothstep(0.0, 1.0, u.proj.y);
-    float hemi = 0.5 + 0.5 * n.y;
-
-    // Acrylic: clear tinted solid, depth of colour from thickness, crisp reflections. The floor keeps
-    // cells that perspective flattens into thin plates visible.
-    float aAcrylic = 0.15 + 0.85 * (1.0 - exp(-1.4 * tau));
-    float3 cAcrylic = in.color * (0.55 * saturate(dot(n, L)) + 0.35 * hemi + 0.1);
-    float3 lAcrylic = (0.04 + 0.96 * schlick) * 0.8 * env
-                    + pow(saturate(dot(n, H)), 150.0) * u.style.z * highlightGain(u);
-
-    // Jelly: light wraps round the body and scatters out lighter where it is thin; soft highlight.
-    float wrap = (dot(n, L) + 0.6) / 1.6;
-    float aJelly = 0.12 + 0.55 * tau;
-    float3 cJelly = mix(in.color * 1.35 + 0.06, in.color * 0.75, tau) * (0.45 + 0.55 * saturate(wrap));
-    float3 lJelly = (0.03 + 0.97 * schlick) * 0.4 * env
-                  + pow(saturate(dot(n, H)), 24.0) * 0.4 * u.style.z * highlightGain(u);
-
     // Enclosing cells lose most of their body, keeping their reflections.
     float bodyScale = 1.0 - 0.8 * in.enclosing;
-    float alpha = denser(mix(aAcrylic, aJelly, t), u.cells.w) * bodyScale;
-    float3 c = mix(cAcrylic, cJelly, t) + mix(lAcrylic, lJelly, t) / max(alpha, 1e-3);
-
+    float path = (u.disco.w > 0.5 ? saturate(tau) : tau) * u.cells.w * bodyScale;
+    float3 filter = in.color / max(max(in.color.r, in.color.g), max(in.color.b, 1e-3));
+    // Only the nearest exit has a stored normal. Never borrow it for a later interval.
+    bool matched = exit < kNoBack && exit == backs.x;
+    float3 back = matched ? normalize(float3(as_type<half3>(surface.xyz))) : -n;
     float visibility = in.opacity * smoothstep(u.fog.y, u.fog.z, dist) * poleVisibility(in.lambda, u) * in.presence;
-    float3 transmit = 1.0;
+    float3 transmit, light;
+    float coverage = 0.0;
     if (u.disco.w > 0.5) {
         // Approximate one internal bounce with the exit normal on the original view ray.
         // This preserves sharp frame lines through the material; no screen-space refraction.
-        // Never borrow the nearest normal for a different interval or a clipped exit.
-        bool matched = exit < kNoBack && exit == backs.x;
-        float3 back = matched ? normalize(float3(as_type<half3>(surface.xyz))) : -n;
-        float3 T = refract(-V, n, 1.0 / kResinIOR);
+        float3 T = refract(-V, n, 1.0 / kCrystalIOR);
         float3 bounce = reflect(T, back);
-        float critical = sqrt(1.0 - 1.0 / (kResinIOR * kResinIOR));
+        float critical = sqrt(1.0 - 1.0 / (kCrystalIOR * kCrystalIOR));
         float internal = 1.0 - smoothstep(critical - 0.08, critical + 0.08, dot(T, back));
         float facet = 0.12 + 0.70 * smoothstep(-0.30, 0.78, bounce.y) + 0.18 * studio(bounce);
-        float path = tau * u.cells.w * bodyScale;
-        float returning = matched ? finish(kResinReturn, t) * facet * (0.35 + 0.65 * internal) : 0.0;
-        float rim = finish(kResinRim, t) * pow(saturate(1.0 - facing), 1.6);
-        float3 filter = in.color / max(max(in.color.r, in.color.g), max(in.color.b, 1e-3));
+        float returning = matched ? finish(kCrystalReturn, t) * facet * (0.35 + 0.65 * internal) : 0.0;
+        float rim = finish(kCrystalRim, t) * pow(saturate(1.0 - facing), 1.6);
         float3 colour = saturate(1.0 - 1.45 * (1.0 - filter));
         float3 inside = colour * (returning + rim) * (1.0 - exp(-6.0 * path));
 
@@ -669,12 +661,12 @@ fragment OITOut cell_fs(CellOut in [[stage_in]], constant Uniforms& u [[buffer(0
         // A curved reflection band rolls around the candy independently of the glint.
         float band = 1.0 - smoothstep(0.025, 0.14, abs(R.y - 0.20 * R.x - 0.60));
         float specular = studio(R) + t * 0.54 * band * smoothstep(-0.20, 0.65, R.z);
-        float3 refl = (0.02 + 0.32 * schlick) * env + finish(kResinGloss, t) * specular * highlightGain(u) * u.metalTint.y;
+        float3 refl = (0.02 + 0.32 * schlick) * env + finish(kCrystalGloss, t) * specular * highlightGain(u) * u.metalTint.y;
         float solid = smoothstep(0.0, 0.045, path);
-        float facetContrast = matched ? finish(kResinFacet, t) * solid : 0.0;
-        float depthTint = 1.0 - exp(-finish(kResinAbsorption, t) * path);
-        float strength = u.resin.y * mix(depthTint, 0.90 - 0.55 * facet, facetContrast);
-        float scatter = u.resin.x * finish(kResinFill, t) * (1.0 - exp(-2.0 * path));
+        float facetContrast = matched ? finish(kCrystalFacet, t) * solid : 0.0;
+        float depthTint = 1.0 - exp(-finish(kCrystalAbsorption, t) * path);
+        float strength = u.crystal.y * mix(depthTint, 0.90 - 0.55 * facet, facetContrast);
+        float scatter = u.crystal.x * finish(kCrystalFill, t) * (1.0 - exp(-2.0 * path));
         // Face edges, a few pixels wide: glass shows its edges bright against dark surroundings and
         // dark against light ones. With exact cells they lie under the frame's tubes.
         float3 e = float3(in.bary.y, 1.0 - in.bary.x - in.bary.y, in.bary.x);
@@ -682,18 +674,38 @@ fragment OITOut cell_fs(CellOut in [[stage_in]], constant Uniforms& u [[buffer(0
         uint sides = uint(in.sides + 0.5);
         float edge = 0.0;
         for (uint i = 0; i < 3; i++) {
-            if (sides & (1u << i)) edge = max(edge, 1.0 - smoothstep(0.5 * kResinEdgeWidth, kResinEdgeWidth, px[i]));
+            if (sides & (1u << i)) edge = max(edge, 1.0 - smoothstep(0.5 * kCrystalEdgeWidth, kCrystalEdgeWidth, px[i]));
         }
-        edge *= bodyScale * finish(kResinEdge, t) * in.edgePresence;
+        edge *= bodyScale * finish(kCrystalEdge, t) * in.edgePresence;
         float shade = facetContrast * internal * (1.0 - facet);
         transmit = mix(float3(1.0), filter * (1.0 - shade), strength * visibility)
-                 * (1.0 - u.resin.w * edge * visibility);
-        refl += u.resin.z * edge * mix(in.color, float3(1.0), kResinEdgeTint);
-        float3 light = refl + inside + in.color * scatter;
-        // Preserve the strongest channel in SDR instead of clipping saturated light to white.
-        alpha = saturate(max(light.r, max(light.g, light.b)));
-        c = light / max(alpha, 1e-3);
+                 * (1.0 - u.crystal.w * edge * visibility);
+        refl += u.crystal.z * edge * mix(in.color, float3(1.0), kCrystalEdgeTint);
+        light = refl + inside + in.color * scatter;
+    } else {
+        // Dye filters the frame independently of the soft, partially opaque body.
+        float dye = 1.0 - exp(-kGelAbsorption * path);
+        transmit = mix(float3(1.0), filter, u.cells.z * dye * visibility);
+        coverage = kGelScatter * u.cells.y * (1.0 - exp(-7.0 * path));
+
+        // Approximate scattering with a wrapped key and light from the exit face.
+        // Short paths brighten in the cell's own colour, without adding white.
+        float3 L = normalize(u.lightDir.xyz);
+        float wrap = saturate((dot(n, L) + kGelWrap) / (1.0 + kGelWrap));
+        float farLight = matched ? saturate(dot(back, L)) : 0.0;
+        float body = (0.32 + 0.56 * wrap + kGelBacklight * farLight) * (1.0 + kGelThin * (1.0 - dye));
+        float rim = finish(kGelRim, t) * schlick * (1.0 - exp(-12.0 * path));
+
+        // A compact wet glint sits inside the broad reflection. No polygon outlines.
+        float NoH = saturate(dot(n, normalize(L + V)));
+        float gloss = 0.42 * pow(NoH, kGelSoftPower) + 0.85 * pow(NoH, kGelGlintPower);
+        float3 skin = (0.015 + 0.24 * schlick) * env
+                    + finish(kGelGloss, t) * gloss * u.style.z * highlightGain(u);
+        light = in.color * (coverage * body + rim) + skin;
     }
+    // Preserve the strongest channel in SDR without washing saturated light to white.
+    float alpha = saturate(max(coverage, max(light.r, max(light.g, light.b))));
+    float3 c = light / max(alpha, 1e-3);
     alpha *= visibility;
     c = toneCeiling(applyFog(ember(c, glow, u), in.world, in.lambda, u), u);
     alpha = mix(alpha, 0.5, glow);

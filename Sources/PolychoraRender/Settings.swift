@@ -43,7 +43,7 @@ public struct PolychoraSettings: Sendable {
         case none = 2
         /// Glass faces (bubbles in stereographic projection).
         case faces = 0
-        /// Solid cells, acrylic morphing into jelly; one Hopf ring at a time.
+        /// Solid cells, one selection at a time.
         case cells = 1
 
         public var label: String {
@@ -55,12 +55,12 @@ public struct PolychoraSettings: Sendable {
         }
     }
 
-    /// Acrylic morphs into jelly; clear resin morphs from crystal to hard candy.
+    /// Raw values are saved preferences and popup indices.
     public enum CellMaterial: Int, CaseIterable, Sendable {
-        case acrylic, resin
+        case gel = 0, crystal = 1
 
-        public static let defaultStyle: Self = .resin
-        public var label: String { self == .acrylic ? "Acrylic" : "Clear resin" }
+        public static let defaultStyle: Self = .crystal
+        public var label: String { self == .gel ? "Gel" : "Crystal" }
     }
 
     /// Tessellation density of edges, faces and cells, relative to the default.

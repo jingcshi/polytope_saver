@@ -12,7 +12,7 @@ struct RenderingTests {
     func mixedPresentations(_ kind: PolytopeKind) throws {
         let r = try renderer()
         r.surfaces = .cells
-        r.cellMaterial = .resin
+        r.cellMaterial = .crystal
         let p = r.polytope(kind)
         let accents = Renderer.cellAccents(p)
         #expect(Set(accents).count == (kind == .grandAntiprism ? 3 : 2))
@@ -165,14 +165,34 @@ struct RenderingTests {
         }
     }
 
-    @Test func resinCarriesColourWithoutDiffuseFill() throws {
+    @Test func gelScattersLightAndFiltersTheBackground() throws {
         let r = try renderer()
         r.surfaces = .cells
-        r.cellMaterial = .resin
+        r.cellMaterial = .gel
+        for stereo in [0.0, 0.5, 1.0] {
+            for theme in [Theme.void, .porcelain] {
+                r.theme = theme
+                let full = try pixels(r, .cell8, stereo: stereo, time: 12)
+                if theme.name == Theme.void.name {
+                    r.theme.gel.scatter = 0
+                } else {
+                    r.theme.gel.filter = 0
+                }
+                let reduced = try pixels(r, .cell8, stereo: stereo, time: 12)
+                let changed = zip(full, reduced).filter { abs(Int($0) - Int($1)) > 4 }.count
+                #expect(changed > 100, "\(theme.name) at stereo \(stereo)")
+            }
+        }
+    }
+
+    @Test func crystalCarriesColourWithoutDiffuseFill() throws {
+        let r = try renderer()
+        r.surfaces = .cells
+        r.cellMaterial = .crystal
         // Isolate internal reflections from the transmission filter, scattering and drawn outlines.
-        r.theme.resin.scatter = 0
-        r.theme.resin.filter = 0
-        r.theme.resin.edgeLight = 0
+        r.theme.crystal.scatter = 0
+        r.theme.crystal.filter = 0
+        r.theme.crystal.edgeLight = 0
         for stereo in [0.0, 1.0] {
             r.hues[.cell8] = 29
             let red = try pixels(r, .cell8, stereo: stereo, time: 12)

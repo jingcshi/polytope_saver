@@ -137,21 +137,29 @@ import PolytopeKit
         #expect(t.msaa == 2 && !t.hdr && t.detail == .high && t.targetFPS == 120)
     }
 
+    @Test func savedMaterialIdentifiersKeepTheirMeaning() {
+        let d = scratchDefaults()
+        for (id, label) in [(0, "Gel"), (1, "Crystal")] {
+            d.set(id, forKey: "cellMaterial")
+            #expect(PolychoraSettings.load(from: d).cellMaterial.label == label)
+        }
+    }
+
     @Test func insetMigratesAndResetsWithGeneral() {
         let d = scratchDefaults()
         d.set(["insetCells": true], forKey: "experiments")
         var s = PolychoraSettings.load(from: d)
-        #expect(s.cellMaterial == .resin)
+        #expect(s.cellMaterial == .crystal)
         s.ringSpeed = 2
-        s.cellMaterial = .acrylic
+        s.cellMaterial = .gel
         s.save(to: d)
         #expect(d.bool(forKey: "insetCells"))
         s = .load(from: d)
-        #expect(s.cellMaterial == .acrylic)
+        #expect(s.cellMaterial == .gel)
         s.restoreGeneral()
         s.save(to: d)
         #expect(!d.bool(forKey: "insetCells"))
-        #expect(s.cellMaterial == .resin && s.ringSpeed == 2)
+        #expect(s.cellMaterial == .crystal && s.ringSpeed == 2)
     }
 
     @Test func migratesVersion1Keys() {

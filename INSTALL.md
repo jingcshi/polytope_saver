@@ -29,7 +29,7 @@ In **System Settings → Wallpaper → Screen Saver**, select Polychora, then **
 
 Each of the four tabs has its own restore button. **General** can also restore all settings.
 
-- **General:** choose projection, fly-through, theme, surfaces, info card and clock. With **Cells**, choose **Acrylic** for a softer body or **Clear resin** for faceted crystal in perspective and glossy candy in stereographic. **Inset cells** opens small gaps between neighbours. Leave it off for exact shared faces.
+- **General:** choose projection, fly-through, theme, surfaces, info card and clock. With **Cells**, choose **Crystal** (default) for clear facets and glossy reflections or **Gel** for softly lit interiors and rounded highlights. **Inset cells** opens small gaps between neighbours. Leave it off for exact shared faces.
 - **Colors:** change each polytope's hue, give each face or cell a drifting hue with **Disco palette**, or apply colours to the frame. **Color intensity** and **Opacity** are saved separately for each theme.
 - **Tempo:** adjust animation (holds, fades and morph), pan, camera motion, rotation and ring speed. Ring speed changes the time spent on one ring, not the two-second hand-over.
 - **Advanced:** choose frame antialiasing, surface detail, HDR (EDR) output and target frame rate. Enable **Show frame rate** to check performance.

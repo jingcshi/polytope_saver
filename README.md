@@ -4,7 +4,7 @@ A macOS screensaver of four-dimensional polytopes. Watch them rotate in four dim
 
 [Download v1.1.0 for Apple Silicon](https://github.com/jingcshi/polytope_saver/releases/download/v1.1.0/Polychora-1.1.0.zip) · [Installation guide](INSTALL.md) · [Release notes](https://github.com/jingcshi/polytope_saver/releases/tag/v1.1.0)
 
-![A ring of cyan clear resin cells in a stereographic projection of the 120-cell, against the dark Ink theme](Resources/thumbnail@2x.png)
+![A ring of cyan Crystal cells in a stereographic projection of the 120-cell, against the dark Ink theme](Resources/thumbnail@2x.png)
 
 *The 120-cell in Ink. Its 120 dodecahedral cells form twelve rings of ten. The screensaver highlights one ring at a time.*
 
@@ -26,11 +26,11 @@ Under **General**, expand a family to choose Hide, View only or View and fly-thr
 
 Under **Colors**, select a polytope and adjust **Base hue**. Faces between unlike cells and the second cell type use a +100° accent. On the grand antiprism the rings use the base hue and −100°, and the tetrahedra use +100°. Disco replaces these offsets with a moving palette.
 
-The development build adds **Void**: a true-black background, cool steel and subdued reflections. It also makes **Clear resin** the default material for Cells.
+The development build adds **Void**: a true-black background, cool steel and subdued reflections. **Crystal** (formerly Clear resin) is the default material for Cells. **Gel** replaces Acrylic and keeps its soft interior lighting through both projections.
 
-**To get the look above**, choose **Stereographic**, **Ink** and **Surfaces → Cells** on the General tab. Set **Cells** to **Clear resin**, enable **Inset cells**, and choose **High** surface detail under Advanced. Turn off the info card and clock for an unobstructed view.
+**To get the look above**, choose **Stereographic**, **Ink** and **Surfaces → Cells** on the General tab. Set **Cells** to **Crystal** (Clear resin in v1.1.0), enable **Inset cells**, and choose **High** surface detail under Advanced. Turn off the info card and clock for an unobstructed view.
 
-- **General:** choose Ink, Sky, Porcelain or Brass. Show just the steel frame, add glass faces, or highlight one ring of cells at a time. Acrylic has a soft tint; clear resin changes from faceted crystal to glossy hard candy. The info card and clock are optional.
+- **General:** choose Ink, Sky, Porcelain, Brass or Void. Show just the steel frame, add glass faces, or highlight groups of cells. Gel has a soft body and rounded highlights; Crystal changes from clear facets to glossy hard candy. The info card and clock are optional.
 - **Colors:** give each polytope a signature hue, colour the frame, or let the Disco palette cycle through hues on individual faces and cells. Each theme remembers its own colour intensity and opacity.
 - **Tempo:** adjust the slideshow, camera pan, camera travel, rotation and ring speed independently.
 - **Advanced:** set antialiasing, surface detail and target frame rate. Display P3 colour works with HDR on or off; HDR allows brighter highlights on supported displays.
@@ -56,7 +56,7 @@ After `make install`, select Polychora in System Settings. The rendering tests c
 
 Run `make preview` from this checkout to rebuild the standalone preview after Swift changes. It loads `Shaders/Polychora.metal` from source and reloads on save. The installed saver uses a bundled library.
 
-- `s` surfaces · `a` acrylic/resin · `x` inset cells · `p` projection · `t` theme · `m` frame colours · `d` Disco
+- `s` surfaces · `a` Gel/Crystal · `x` inset cells · `p` projection · `t` theme · `m` frame colours · `d` Disco
 - `←/→` previous/next · `1–6` classics · `7` rectified tesseract · `8` truncated tesseract · `9` rectified 24-cell · `b` grand antiprism · `0` slideshow · `v` fly-through presets · `+/-` rotation speed · `space` pause
 - `i` info · `c` clock · `g` frame rate · `f` fullscreen · `r` reload shaders · `h` help and current settings
 
@@ -66,11 +66,11 @@ The new `--kind` codes are `r8`, `t8`, `r24` and `ga`. In Cells mode try `--high
 
 ```sh
 p=.build/release/PolychoraPreview
-$p --snapshot out.png --kind 120 --stereo 1 --theme Ink --surfaces cells --cell-material resin \
+$p --snapshot out.png --kind 120 --stereo 1 --theme Ink --surfaces cells --cell-material crystal \
     --inset 0.92 --detail 2 --time 54 --highlight 67 --size 960x624
-$p --snapshot fly.png --surfaces cells --cell-material resin --timeline 937 --overlay
-$p --snapshot linked.png --kind ga --time 25 --highlight 13 --surfaces cells --cell-material resin --inset 0.92 --overlay
-$p --bench --cell-material resin --kind 600 --size 3456x2234 --frames 120
+$p --snapshot fly.png --surfaces cells --cell-material gel --timeline 937 --overlay
+$p --snapshot linked.png --kind ga --time 25 --highlight 13 --surfaces cells --cell-material crystal --inset 0.92 --overlay
+$p --bench --cell-material crystal --kind 600 --size 3456x2234 --frames 120
 ```
 
 `--stereo` runs from 0 (perspective) to 1 (stereographic). `--time` sets rotation seconds; `--highlight` sets ring and Disco seconds. `--timeline` replays the slideshow at 60 Hz from the first polytope, or repeats just `--kind` if specified. The other clocks can still be overridden. Snapshots and benchmarks share `--kind`, `--size`, `--theme`, `--detail 0|1|2`, `--intensity`, `--opacity`, `--cell-material` and `--inset` (1 = exact). Benchmarks measure GPU time for all surfaces in both projections, excluding ten warm-up frames.
@@ -110,9 +110,9 @@ The preview and saver use Display P3 in SDR and extended-linear Display P3 in ED
 
 **Rendering.** The background and steel frame render with optional MSAA (4× by default). Faces or cells render at 1× over the resolved frame using weighted blended order-independent transparency (McGuire & Bavoil 2013). Curved tubes and faces tessellate by edge length and detail level. Frames last a whole number of refreshes: a 30 fps target on a 144 Hz display gives 28.8 fps.
 
-**Cells.** A ring is a cycle of cells in which each neighbour shares a whole face. The 5-cell highlights a single cell instead. Each cell draws its back faces immediately before its fronts, so other cells cannot displace its exit depths. Clear resin filters the frame by optical thickness and uses the nearest exit normal to approximate an internal reflection without blurring or displacing the frame behind it. Inset cells shrink about their 4D centroids to separate adjacent solids (`PolychoraSettings.insetScale`, 0.92); the default keeps shared faces coincident.
+**Cells.** A ring is a cycle of cells in which each neighbour shares a whole face. The 5-cell highlights a single cell instead. Each cell draws its back faces immediately before its fronts, so other cells cannot displace its exit depths. Both materials filter the frame by optical thickness. Crystal uses the nearest exit normal to approximate internal reflection. Gel uses it to estimate light entering the far side, with brighter colour through thin regions and a broad reflection around a small glint. Inset cells shrink about their 4D centroids to separate adjacent solids (`PolychoraSettings.insetScale`, 0.92); the default keeps shared faces coincident.
 
-**Palettes.** *Color intensity* multiplies surface chroma. *Opacity* scales optical density: for glass and acrylic, α becomes 1 − (1 − α)^k; for resin it scales the optical path through the cell. *Disco palette* spaces hues a golden angle apart and advances them while the polytope rotates.
+**Palettes.** *Color intensity* multiplies surface chroma. *Opacity* scales optical density: for faces, α becomes 1 − (1 − α)^k; for cells it scales the optical path. *Disco palette* spaces hues a golden angle apart and advances them while the polytope rotates.
 
 **Hosting.** The default build is an ExtensionKit screensaver (`Polychora.appex`, extension point `com.apple.screensaver`), the format Apple's own savers use. It runs in its own sandboxed process. The base classes (`ScreenSaverExtension`, `ScreenSaverViewController`, `ScreenSaverConfigurationViewController`) are exported by ScreenSaver.framework but undeclared, so `Sources/ScreenSaverPrivate` declares them (after [AppexSaverMinimal](https://github.com/AerialScreensaver/AppexSaverMinimal)). The entry point is `NSExtensionMain`. `pkd` only accepts the appex when its host app sits in `/Applications` and is not marked launch-disabled, so `make install` launches the host once (with `--register-only`). Launching `Polychora.app` normally makes Polychora the screensaver on every display and space through [PaperSaver](https://github.com/AerialScreensaver/PaperSaver), which rewrites the wallpaper store, restarts WallpaperAgent and rolls back if verification fails. System Settings lists third-party extensions under "Other" with no way to add a category. The options sheet closes through the private `configureSheetDidEnd`, as Apple's savers do.
 

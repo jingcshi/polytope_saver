@@ -105,10 +105,16 @@ public struct Theme: Sendable {
     /// Cells mode: contrast against the background kept by the frame outside the highlighted ring.
     /// Dark themes need less than light ones for the same perceived recession.
     public var dimmedContrast: Float = 0.1
-    /// Clear resin cells, which filter what lies behind them.
-    public var resin = Resin()
-    public struct Resin: Sendable {
-        /// Share of light the resin scatters itself; much of it reads as haze.
+    /// Gel: independent controls for light scattered inside and light transmitted from behind.
+    public var gel = Gel()
+    public struct Gel: Sendable {
+        public var scatter: Float = 1
+        public var filter: Float = 0.72
+    }
+    /// Crystal cells, which filter what lies behind them.
+    public var crystal = Crystal()
+    public struct Crystal: Sendable {
+        /// Share of light the crystal scatters itself; much of it reads as haze.
         public var scatter: Float = 0.17
         /// Strength of the filter at full thickness (0: none, 1: the full cell colour).
         public var filter: Float = 0.8
@@ -183,7 +189,7 @@ public struct Theme: Sendable {
         metal: .init(sharpness: 90, reflection: 0.06, softbox: 4.0, diffuse: 0.5, tint: 0),
         cells: .init(L: 0.60, C: 0.19, opacity: 1.0),
         dimmedContrast: 0.35,
-        resin: .init(scatter: 0.075, filter: 0.78, edgeLight: 0.12, edgeDark: 0.3),
+        crystal: .init(scatter: 0.075, filter: 0.78, edgeLight: 0.12, edgeDark: 0.3),
         cardText: .init(topLeft: [0.86, 0.87, 0.90], topRight: [0.86, 0.87, 0.90],
                         bottomLeft: [0.04, 0.07, 0.13], bottomRight: [0.04, 0.07, 0.13]))
 
@@ -203,7 +209,7 @@ public struct Theme: Sendable {
         metal: .init(sharpness: 80, reflection: 0.06, softbox: 4.0, diffuse: 0.5, tint: 0),
         cells: .init(L: 0.56, C: 0.19, opacity: 1.0),
         dimmedContrast: 0.45,
-        resin: .init(scatter: 0.075, filter: 0.78, edgeLight: 0.12, edgeDark: 0.3))
+        crystal: .init(scatter: 0.075, filter: 0.78, edgeLight: 0.12, edgeDark: 0.3))
 
     public static let brass = Theme(
         name: "Brass",
@@ -237,7 +243,7 @@ public struct Theme: Sendable {
         glass: .init(glassAlpha: 0.13, bubbleAlpha: 0.045, seam: 0.012),
         cells: .init(L: 0.76, C: 0.16, opacity: 1),
         dimmedContrast: 0.075,
-        resin: .init(scatter: 0.10, filter: 0.8, edgeLight: 0.32, gloss: 0.52))
+        crystal: .init(scatter: 0.10, filter: 0.8, edgeLight: 0.32, gloss: 0.52))
 
     public static let all: [Theme] = [.ink, .sky, .porcelain, .brass, .void]
 

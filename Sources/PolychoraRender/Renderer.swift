@@ -37,7 +37,7 @@ struct Uniforms {
     var disco: SIMD4<Float>
     var selection: SIMD4<Float>
     var selectionEdges: SIMD4<Float>
-    var resin: SIMD4<Float>
+    var crystal: SIMD4<Float>
 }
 
 /// Layout mirrors `Instance` in Polychora.metal.
@@ -141,7 +141,7 @@ public final class Renderer {
     static let backsFormat = MTLPixelFormat.rgba32Float
     /// Nearest exit normal (xyz) and owner of the exit list (w). No clear between cells.
     static let backSurfaceFormat = MTLPixelFormat.rgba16Uint
-    /// Π of the coloured transmittance of clear resin cells, which filter what lies behind them.
+    /// Product of the coloured transmittances of the visible cells.
     static let transmitFormat = MTLPixelFormat.rgba16Float
 
     /// Single-sample targets of the transparent pass: OIT accumulators, cell back faces, and the
@@ -328,7 +328,7 @@ public final class Renderer {
             face: try pipeline("face_vs", "face_fs", blend: false, transparent: true, accumulate: true),
             cellBack: try pipeline("cell_vs", "cell_back_fs", blend: false, transparent: true, backs: true),
             cell: try pipeline("cell_vs", "cell_fs", blend: false, transparent: true, accumulate: true),
-            // Reads the frame beneath (programmable blending) to filter it through the resin.
+            // Reads the frame beneath (programmable blending) to filter it through the cells.
             composite: try pipeline("background_vs", "oit_composite_fs", blend: false, transparent: true))
     }
 
@@ -498,14 +498,14 @@ public final class Renderer {
             highlight: SIMD4<Float>(linearP3(t.highlight), t.highlightGain),
             hdr: [ceiling, hdrActive, 0, 0],
             metal: [t.metal.sharpness, t.metal.reflection, t.metal.softbox, t.metal.diffuse],
-            metalTint: [t.metal.tint, t.resin.gloss, 0, 0],
+            metalTint: [t.metal.tint, t.crystal.gloss, 0, 0],
             glass: [t.glass.glassAlpha, t.glass.bubbleAlpha, t.glass.seam, density],
             cellColor: t.cellColor(hue: hue, intensity: intensity),
-            cells: [cellInset, 0, 0, density],
-            disco: [disco ? 1 : 0, drift, hue, cellMaterial == .resin ? 1 : 0],
+            cells: [cellInset, t.gel.scatter, t.gel.filter, density],
+            disco: [disco ? 1 : 0, drift, hue, cellMaterial == .crystal ? 1 : 0],
             selection: [Float(sel.a), Float(sel.b), sel.volume.a, sel.volume.b],
             selectionEdges: [sel.edges.a, sel.edges.b, surfaces == .cells ? Float(frame.focus) : 0, t.dimmedContrast],
-            resin: [t.resin.scatter, t.resin.filter, t.resin.edgeLight, t.resin.edgeDark])
+            crystal: [t.crystal.scatter, t.crystal.filter, t.crystal.edgeLight, t.crystal.edgeDark])
     }
 
     /// The highlighted ring and, during the hand-over, the next one (b == a otherwise), with the weights of

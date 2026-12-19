@@ -2,7 +2,7 @@
 
 A macOS screensaver of four-dimensional polytopes. Watch them rotate in four dimensions, see straight edges bend into arcs as the projection changes, then fly inside for a 360° view.
 
-[Download v1.1.0 for Apple Silicon](https://github.com/jingcshi/polytope_saver/releases/download/v1.1.0/Polychora-1.1.0.zip) · [Installation guide](INSTALL.md) · [Release notes](https://github.com/jingcshi/polytope_saver/releases/tag/v1.1.0)
+[Download v1.2.0 for Apple Silicon](https://github.com/jingcshi/polytope_saver/releases/download/v1.2.0/Polychora-1.2.0.zip) · [Installation guide](INSTALL.md) · [Release notes](https://github.com/jingcshi/polytope_saver/releases/tag/v1.2.0)
 
 ![A ring of cyan Crystal cells in a stereographic projection of the 120-cell, against the dark Ink theme](Resources/thumbnail@2x.png)
 
@@ -18,17 +18,17 @@ To change the look, go to **System Settings → Wallpaper → Screen Saver → O
 
 ## What to look for
 
-The v1.1.0 download visits the 5-cell, 8-cell (tesseract), 16-cell, 24-cell, 120-cell and 600-cell. By default, each starts in perspective and morphs into stereographic projection. The camera flies through the 120- and 600-cell.
+The slideshow visits ten polychora, including all six convex regular ones: the 5-cell, 8-cell (tesseract), 16-cell, 24-cell, 120-cell and 600-cell. By default, each starts in perspective and morphs into stereographic projection.
 
-**In the development build**, four uniform polychora join the six classics. In Cells mode the rectified and truncated tesseracts reveal the tetrahedra at the old vertices, then show how a tetrahedron meets four neighbouring cells. On the rectified 24-cell, a cube meets six cuboctahedra. The grand antiprism shows its two linked rings separately, together and alongside the tetrahedra between them.
+**Four new uniform polychora** show how different kinds of cells fit together. In Cells mode the rectified and truncated tesseracts reveal the tetrahedra at the old vertices, then show how a tetrahedron meets four neighbouring cells. On the rectified 24-cell, a cube meets six cuboctahedra. The grand antiprism shows its two linked rings separately, together and alongside the tetrahedra between them.
 
 Under **General**, expand a family to choose Hide, View only or View and fly-through for its members. Setting a family replaces its descendants' modes. Hiding everything falls back to the full slideshow.
 
 Under **Colors**, select a polytope and adjust **Base hue**. Faces between unlike cells and the second cell type use a +100° accent. On the grand antiprism the rings use the base hue and −100°, and the tetrahedra use +100°. Disco replaces these offsets with a moving palette.
 
-The development build adds **Void**: a true-black background, cool steel and subdued reflections. **Crystal** (formerly Clear resin) is the default material for Cells. **Gel** replaces Acrylic and keeps its soft interior lighting through both projections.
+**Void** pairs a true-black background with cool steel and subdued reflections. **Crystal** (formerly Clear resin) is the default material for Cells. **Gel** replaces Acrylic and keeps its soft interior lighting through both projections.
 
-**To get the look above**, choose **Stereographic**, **Ink** and **Surfaces → Cells** on the General tab. Set **Cells** to **Crystal** (Clear resin in v1.1.0), enable **Inset cells**, and choose **High** surface detail under Advanced. Turn off the info card and clock for an unobstructed view.
+**To get the look above**, choose **Stereographic**, **Ink** and **Surfaces → Cells** on the General tab. Set **Cells** to **Crystal**, enable **Inset cells**, and choose **High** surface detail under Advanced. Turn off the info card and clock for an unobstructed view.
 
 - **General:** choose Ink, Sky, Porcelain, Brass or Void. Show just the steel frame, add glass faces, or highlight groups of cells. Gel has a soft body and rounded highlights; Crystal changes from clear facets to glossy hard candy. The info card and clock are optional.
 - **Colors:** give each polytope a signature hue, colour the frame, or let the Disco palette cycle through hues on individual faces and cells. Each theme remembers its own colour intensity and opacity.

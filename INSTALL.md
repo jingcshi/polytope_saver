@@ -1,6 +1,6 @@
 # Installing Polychora
 
-Polychora is a macOS screensaver of the six regular 4D polytopes.
+Polychora is a macOS screensaver featuring ten 4D polytopes.
 
 ## Requirements
 
@@ -10,7 +10,7 @@ Polychora is a macOS screensaver of the six regular 4D polytopes.
 
 ## Install
 
-1. Download [Polychora-1.1.0.zip](https://github.com/jingcshi/polytope_saver/releases/download/v1.1.0/Polychora-1.1.0.zip) and double-click it to unzip.
+1. Download [Polychora-1.2.0.zip](https://github.com/jingcshi/polytope_saver/releases/download/v1.2.0/Polychora-1.2.0.zip) and double-click it to unzip.
 2. Drag `Polychora.app` into the **Applications** folder. It must be there: macOS ignores third-party screensavers anywhere else.
 3. Open `Polychora.app`. The app isn't notarised by Apple, so the first launch is blocked with a message that Apple could not verify it. Click **Done**, then:
    - Open **System Settings → Privacy & Security**, scroll down to **Security**, and click **Open Anyway** next to the note about Polychora.
@@ -49,4 +49,4 @@ Pick another screensaver in System Settings, then move `/Applications/Polychora.
 - **Polychora isn't listed under Other.** Check that the app is in `/Applications` itself, not a subfolder, and open it once. If it still doesn't appear, log out and back in.
 - **Black screen after upgrading.** Open `Polychora.app` once more, or run `killall WallpaperAgent` in Terminal.
 - **Stutter or a hot Mac.** Lower the target frame rate, or set Surfaces to Cells or None.
-- **Checking the download.** `shasum -a 256 Polychora-1.1.0.zip` should match the checksum on the [release page](https://github.com/jingcshi/polytope_saver/releases/tag/v1.1.0).
+- **Checking the download.** `shasum -a 256 Polychora-1.2.0.zip` should match the checksum on the [release page](https://github.com/jingcshi/polytope_saver/releases/tag/v1.2.0).

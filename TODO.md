@@ -127,7 +127,8 @@ Apply these cumulative levels to each new or revisited polytope. Each presentati
 
 ## Done
 
-- [x] (v1.2) Void: undithered black, cool steel and reduced resin gloss.
+- [x] [Polychora v1.2.0](https://github.com/jingcshi/polytope_saver/releases/tag/v1.2.0) (build 5): Apple Silicon zip and updated installation guide. All 62 tests passed; verified extracted host and extension signatures, versions, architectures and Metal resources.
+- [x] (v1.2) Void: undithered black, cool steel and reduced Crystal gloss.
 - [x] (v1.2) Crystal and Gel: default to Crystal in the saver and preview, preserving stored material choices. Gel combines coloured transmission, front and back lighting, a soft rim and nested highlights across both projections. Tune `kGel…` in `Shaders/Polychora.metal` and `Theme.Gel` in `Theme.swift`.
 - [x] (v1.2) Rectified and truncated tesseracts: midpoint and equal-edge cuts, staged cell families and a tetrahedron with its four neighbours.
 - [x] (v1.2) Rectified 24-cell: alternate cuboctahedra and cubes, then show the six square interfaces around one cube.
